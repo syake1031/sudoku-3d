@@ -41,6 +41,7 @@ function fresh() {
     stages: { 3: [], 4: [], 5: [] }, // stages[n][i] = ベストの星 (0 = 未クリア)
     settings: { theme: 'auto' },
     stats: { clears: 0, hints: 0 },
+    tutorial: { done: false, rewarded: false },
   };
 }
 
@@ -51,6 +52,9 @@ function load() {
   const d = { ...fresh(), ...(storage.get(KEY) || {}) };
   d.stages = { 3: [], 4: [], 5: [], ...d.stages };
   d.settings = { theme: 'auto', ...d.settings };
+  d.tutorial = { done: false, rewarded: false, ...d.tutorial };
+  // チュートリアル追加前から遊んでいる人には出さない
+  if (!d.tutorial.done && d.stats?.clears > 0) d.tutorial.done = true;
   return d;
 }
 
@@ -67,6 +71,20 @@ export function onChange(fn) {
 export const profile = {
   get coins() { return data.coins; },
   get settings() { return data.settings; },
+  get tutorialDone() { return data.tutorial.done; },
+
+  // チュートリアルを終えた (またはスキップした)。報酬は初回クリアのときだけ。戻り値: もらったコイン
+  finishTutorial({ cleared, reward }) {
+    data.tutorial.done = true;
+    let got = 0;
+    if (cleared && !data.tutorial.rewarded) {
+      data.tutorial.rewarded = true;
+      data.coins += reward;
+      got = reward;
+    }
+    save();
+    return got;
+  },
 
   setSetting(k, v) {
     data.settings[k] = v;

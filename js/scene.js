@@ -25,9 +25,10 @@ export const PALETTES = {
 };
 
 export class CubeView {
-  constructor(canvas, { onPick }) {
+  constructor(canvas, { onPick, onRotate }) {
     this.canvas = canvas;
     this.onPick = onPick;
+    this.onRotate = onRotate;
     this.palette = PALETTES.dark;
     this.gap = 0.35;
     this.world = null;
@@ -42,6 +43,11 @@ export class CubeView {
     this.controls.enableDamping = true;
     this.controls.enablePan = false;
     this.controls.rotateSpeed = 0.9;
+    // 指で回したときだけ onRotate を呼ぶ (タップでは呼ばない)
+    let dragging = false;
+    this.controls.addEventListener('start', () => { dragging = true; });
+    this.controls.addEventListener('end', () => { dragging = false; });
+    this.controls.addEventListener('change', () => { if (dragging) this.onRotate?.(); });
 
     this.scene.add(new THREE.AmbientLight(0xffffff, 1.6));
     const sun = new THREE.DirectionalLight(0xffffff, 1.6);

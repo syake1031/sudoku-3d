@@ -1,6 +1,6 @@
 // オフライン対応用 Service Worker
 // ファイルを更新したら VERSION を上げる (古いキャッシュが削除される)
-const VERSION = 'v5';
+const VERSION = 'v6';
 const CACHE = `sudoku3d-${VERSION}`;
 const ASSETS = [
   './',
@@ -14,6 +14,7 @@ const ASSETS = [
   'js/profile.js',
   'js/scene.js',
   'js/stages.js',
+  'js/tutorial.js',
   'vendor/three.module.min.js',
   'vendor/OrbitControls.js',
   'icons/icon-192.png',

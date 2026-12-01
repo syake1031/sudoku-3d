@@ -456,3 +456,29 @@ dialog a, .linklike { color: var(--user); }
   .pad button { padding: 7px 0; }
   .hero .logo { width: 84px; height: 84px; }
 }
+
+/* ===== チュートリアルの吹き出し ===== */
+.coach {
+  position: absolute;
+  top: 26px;
+  left: 10px;
+  right: 10px;
+  z-index: 2;
+  background: var(--panel);
+  border: 2px solid var(--accent);
+  border-radius: 14px;
+  padding: 10px 12px;
+  box-shadow: var(--shadow);
+  animation: screen-in 0.25s ease-out;
+}
+.coach-head { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); }
+.coach-badge { background: var(--accent); color: var(--accent-text); font-weight: 700; border-radius: 999px; padding: 1px 8px; }
+.coach p { margin: 6px 0 8px; font-size: 15px; line-height: 1.55; }
+.coach-actions { display: flex; justify-content: space-between; align-items: center; }
+.coach-actions .primary { padding: 6px 14px; }
+.coach-target { animation: coach-pulse 1.2s ease-in-out infinite; position: relative; z-index: 1; }
+@keyframes coach-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(250, 204, 21, 0.9); }
+  50% { box-shadow: 0 0 0 6px rgba(250, 204, 21, 0); }
+}
+#view.coach-target { animation: none; }
