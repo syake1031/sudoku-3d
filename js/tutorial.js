@@ -35,7 +35,7 @@ export function tutorialSteps(first) {
       setup: 'first',
     },
     { text: '正解！ 層の番号を押すと、別の断面に移動できます。「2」を押してみよう。', wait: 'layer:1', target: '#layerSeg button[data-layer="1"]' },
-    { text: 'X・Y・Z で、立方体を切る向きも変えられます。「Y」を押してみよう。', wait: 'axis:y', target: '#axisSeg button[data-axis="y"]' },
+    { text: '切る向きも変えられます。「正面」「側面」は縦に、「水平」は横に切った断面です。「水平」を押してみよう。', wait: 'axis:y', target: '#axisSeg button[data-axis="y"]' },
     { text: 'あと 4 マス！ 自分で埋めてみよう。困ったら「ヒント」（チュートリアル中は無料）。', wait: 'solved', target: '#hintBtn' },
   ];
 }

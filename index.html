@@ -103,10 +103,10 @@
 
       <section id="panel">
         <div class="slice-ctl">
-          <div class="seg small" id="axisSeg" aria-label="断面の軸">
-            <button data-axis="x" class="ax-x">X</button>
-            <button data-axis="y" class="ax-y">Y</button>
-            <button data-axis="z" class="ax-z on">Z</button>
+          <div class="seg small" id="axisSeg" aria-label="断面の向き">
+            <button data-axis="z" class="ax-z on" title="正面の断面（縦に切って前から見る）"><svg class="axis-ic" viewBox="0 0 20 20" aria-hidden="true"><polygon class="pl" points="4,4 16,4 16,16 4,16" /><g class="cube"><rect x="2" y="6" width="12" height="12" /><rect x="6" y="2" width="12" height="12" /><path d="M2 6 6 2M14 6 18 2M14 18 18 14M2 18 6 14" /></g></svg><span>正面</span></button>
+            <button data-axis="x" class="ax-x" title="側面の断面（縦に切って横から見る）"><svg class="axis-ic" viewBox="0 0 20 20" aria-hidden="true"><polygon class="pl" points="8,18 8,6 12,2 12,14" /><g class="cube"><rect x="2" y="6" width="12" height="12" /><rect x="6" y="2" width="12" height="12" /><path d="M2 6 6 2M14 6 18 2M14 18 18 14M2 18 6 14" /></g></svg><span>側面</span></button>
+            <button data-axis="y" class="ax-y" title="水平の断面（横に切って上から見る）"><svg class="axis-ic" viewBox="0 0 20 20" aria-hidden="true"><polygon class="pl" points="2,12 14,12 18,8 6,8" /><g class="cube"><rect x="2" y="6" width="12" height="12" /><rect x="6" y="2" width="12" height="12" /><path d="M2 6 6 2M14 6 18 2M14 18 18 14M2 18 6 14" /></g></svg><span>水平</span></button>
           </div>
           <div class="seg small" id="layerSeg" aria-label="層"></div>
         </div>
@@ -138,7 +138,7 @@
     <ul>
       <li>ドラッグで回転、ピンチで拡大縮小</li>
       <li>立方体のマスをタップ、または下の断面図でマスを選択</li>
-      <li>X / Y / Z と層の番号で断面を切り替え</li>
+      <li>「正面」「側面」は縦に切った断面、「水平」は横に切った断面（上から見た図）。層の番号で何枚目を見るかを切り替え</li>
       <li>「断面のみ」で選んだ層だけ表示して内側のマスも選びやすく</li>
       <li>「メモ」をONにすると候補の数字を小さく書き込めます</li>
       <li>困ったら「ヒント」で選んだマスの答えがわかります</li>
