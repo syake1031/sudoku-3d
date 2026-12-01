@@ -37,11 +37,32 @@ HTTPS で公開したページを開き、ホーム画面に追加するとア�
 ファイルを更新したときは `sw.js` の `VERSION` を上げてください（古いキャッシュが入れ替わります）。
 更新は次回起動時に反映されます。
 
+## iOS アプリ版
+
+[Capacitor](https://capacitorjs.com) で iOS アプリにしています（`ios/`）。アプリ版のみ Google AdMob の広告が表示されます。
+
+- 画面上部のバナー広告
+- 問題クリア後の全画面広告（90秒以上あけて表示）
+- ヒントは短い動画広告を見ると使える（Web 版は広告なしで使える）
+
+Mac での実機テスト・App Store 提出の手順は [docs/IOS_RELEASE.md](docs/IOS_RELEASE.md)、掲載文・スクリーンショットは `store/` にあります。
+
+```bash
+npm install
+```
+
+```bash
+npm run ios
+```
+
 ## 構成
 
 - `index.html`, `style.css` — 画面
 - `js/app.js` — 3D 表示（three.js）と UI
 - `js/sudoku.js` — ルール・ソルバー・問題生成（DOM 非依存）
+- `js/ads.js`, `js/ads-config.js` — 広告（アプリ版のみ）と広告 ID の設定
+- `privacy.html` — プライバシーポリシー
+- `ios/` — iOS アプリ（Capacitor）、`scripts/build.mjs` — アプリ用に `www/` を作る
 - `manifest.webmanifest`, `sw.js`, `icons/` — PWA 設定・オフラインキャッシュ・アイコン
 - `vendor/` — three.js r160（MIT）
 - `test/` — `node --test test/*.mjs`

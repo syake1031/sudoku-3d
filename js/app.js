@@ -1,6 +1,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { OrbitControls } from '../vendor/OrbitControls.js';
 import { generatePuzzle, createRules, findConflicts, isSolved } from './sudoku.js';
+import { initAds, isNativeApp, maybeShowInterstitial, hintNeedsAd, watchAdForHint } from './ads.js';
 
 const AXES = ['x', 'y', 'z'];
 const AXIS_COLOR = { x: '#f87171', y: '#4ade80', z: '#60a5fa' };
@@ -23,6 +24,7 @@ const state = {
   elapsed: 0,
   startedAt: 0,
   solved: false,
+  hints: 0,
 };
 
 const storage = {
@@ -38,6 +40,7 @@ function saveGame() {
     grid: state.grid,
     elapsed: currentElapsed(),
     solved: state.solved,
+    hints: state.hints,
   });
   storage.set('sudoku3d:last', { n: state.n, difficulty: state.difficulty });
 }
@@ -57,6 +60,7 @@ function startGame(n, { fresh = false } = {}) {
     state.grid = saved.grid;
     state.elapsed = saved.elapsed || 0;
     state.solved = !!saved.solved;
+    state.hints = saved.hints || 0;
   } else {
     const g = generatePuzzle(n, state.difficulty);
     state.rules = g.rules;
@@ -65,6 +69,7 @@ function startGame(n, { fresh = false } = {}) {
     state.grid = g.puzzle.slice();
     state.elapsed = 0;
     state.solved = false;
+    state.hints = 0;
   }
   state.startedAt = Date.now();
   state.selected = state.grid.findIndex((v) => v === 0);
@@ -87,11 +92,56 @@ function setValue(v) {
   const i = state.selected;
   if (i < 0 || state.puzzle[i] || state.solved) return;
   state.grid[i] = state.grid[i] === v ? 0 : v;
-  if (isSolved(state.rules, state.grid)) {
+  checkSolved();
+  refresh();
+  saveGame();
+}
+
+function checkSolved() {
+  if (!state.solved && isSolved(state.rules, state.grid)) {
     state.elapsed = currentElapsed();
     state.solved = true;
     setTimeout(showWin, 350);
   }
+}
+
+// ヒント: 選択中のマス (空欄か間違い) に正解を入れる。なければ別の空欄を探す
+function hintTarget() {
+  const { grid, puzzle, solution } = state;
+  const needs = (i) => !puzzle[i] && grid[i] !== solution[i];
+  if (state.selected >= 0 && needs(state.selected)) return state.selected;
+  const a = AXES.indexOf(state.axis);
+  const all = [...grid.keys()].filter(needs);
+  return all.find((i) => state.rules.coord(i)[a] === state.layer) ?? all[0] ?? -1;
+}
+
+let hintBusy = false;
+async function useHint() {
+  if (state.solved || hintBusy) return;
+  const target = hintTarget();
+  if (target < 0) return;
+  if (hintNeedsAd()) {
+    $('#hintAsk').showModal();
+    return;
+  }
+  giveHint(target);
+}
+
+async function giveHintAfterAd() {
+  hintBusy = true;
+  try {
+    if (await watchAdForHint()) giveHint(hintTarget());
+  } finally {
+    hintBusy = false;
+  }
+}
+
+function giveHint(i) {
+  if (i < 0) return;
+  state.grid[i] = state.solution[i];
+  state.hints++;
+  select(i);
+  checkSolved();
   refresh();
   saveGame();
 }
@@ -146,7 +196,7 @@ function buildLayerButtons() {
 function buildPad() {
   const pad = $('#pad');
   pad.innerHTML = '';
-  pad.style.setProperty('--cols', state.n + 1);
+  pad.style.setProperty('--cols', state.n + 2);
   for (let v = 1; v <= state.n; v++) {
     const b = document.createElement('button');
     b.textContent = v;
@@ -159,6 +209,11 @@ function buildPad() {
   e.className = 'erase';
   e.addEventListener('click', () => setValue(0));
   pad.appendChild(e);
+  const h = document.createElement('button');
+  h.className = 'hint';
+  h.innerHTML = isNativeApp ? '<span>ヒント</span><small>▶ 動画</small>' : '<span>ヒント</span>';
+  h.addEventListener('click', useHint);
+  pad.appendChild(h);
 }
 
 // ---------------------------------------------------------------- 3D
@@ -443,7 +498,7 @@ function refresh() {
   grid.forEach((v) => counts[v]++);
   const locked = state.selected < 0 || !!puzzle[state.selected] || state.solved;
   document.querySelectorAll('#pad button').forEach((btn) => {
-    btn.disabled = locked;
+    btn.disabled = btn.classList.contains('hint') ? state.solved : locked;
     const v = +btn.dataset.v;
     if (v) btn.classList.toggle('done', counts[v] >= n * n);
   });
@@ -463,7 +518,8 @@ setInterval(() => {
 
 function showWin() {
   const label = { easy: 'かんたん', normal: 'ふつう', hard: 'むずかしい' }[state.difficulty];
-  $('#winText').textContent = `${state.n}×${state.n}×${state.n}（${label}）を ${fmtTime(state.elapsed)} で解きました。`;
+  const hint = state.hints ? `（ヒント ${state.hints} 回）` : '';
+  $('#winText').textContent = `${state.n}×${state.n}×${state.n}（${label}）を ${fmtTime(state.elapsed)} で解きました。${hint}`;
   $('#win').showModal();
 }
 
@@ -481,8 +537,13 @@ $('#difficulty').addEventListener('change', (e) => {
 });
 $('#newBtn').addEventListener('click', () => startGame(state.n, { fresh: true }));
 $('#helpBtn').addEventListener('click', () => $('#help').showModal());
-$('#win').addEventListener('close', () => {
-  if ($('#win').returnValue === 'new') startGame(state.n, { fresh: true });
+$('#win').addEventListener('close', async () => {
+  const next = $('#win').returnValue === 'new';
+  await maybeShowInterstitial();
+  if (next) startGame(state.n, { fresh: true });
+});
+$('#hintAsk').addEventListener('close', () => {
+  if ($('#hintAsk').returnValue === 'ok') giveHintAfterAd();
 });
 $('#focusBtn').addEventListener('click', (e) => {
   state.focus = !state.focus;
@@ -500,6 +561,7 @@ document.addEventListener('keydown', (e) => {
   const v = parseInt(e.key, 10);
   if (v >= 1 && v <= state.n) setValue(v);
   else if (e.key === 'Backspace' || e.key === 'Delete' || e.key === '0') setValue(0);
+  else if (e.key === 'h' || e.key === 'H') useHint();
 });
 
 document.addEventListener('visibilitychange', () => {
@@ -520,9 +582,11 @@ startGame(last?.n === 4 ? 4 : 3);
 if (!last) $('#help').showModal();
 resize();
 loop();
+initAds();
 
 // PWA: オフラインで遊べるよう Service Worker を登録
-if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+// (アプリ版はファイルを内蔵しているので不要)
+if (!isNativeApp && 'serviceWorker' in navigator && location.protocol !== 'file:') {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('sw.js').catch(() => { /* 登録できなくてもゲームは動く */ });
   });
