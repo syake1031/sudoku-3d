@@ -1,5 +1,5 @@
 import { generatePuzzle, createRules, findConflicts, isSolved } from './sudoku.js';
-import { stageCount, stageLabel, generateStage, STAGE_SIZES } from './stages.js';
+import { stageCount, stageLabel, generateStage, PLAYABLE_SIZES } from './stages.js';
 import { profile, onChange, storage, HINT_COST, LOGIN_REWARDS } from './profile.js';
 import { CubeView, AXES } from './scene.js';
 import { initAds, isNativeApp, adsAvailable, maybeShowInterstitial, watchAdForHint } from './ads.js';
@@ -99,8 +99,8 @@ function renderHome() {
       ? `ステージ ${stageLabel(cur.n, cur.stage)}`
       : `フリー ${cur.n}×${cur.n}×${cur.n} ${DIFF_LABEL[cur.difficulty] || ''}`;
   }
-  const total = STAGE_SIZES.reduce((a, n) => a + stageCount(n), 0);
-  const cleared = STAGE_SIZES.reduce((a, n) => a + profile.clearedCount(n), 0);
+  const total = PLAYABLE_SIZES.reduce((a, n) => a + stageCount(n), 0);
+  const cleared = PLAYABLE_SIZES.reduce((a, n) => a + profile.clearedCount(n), 0);
   $('#stagesInfo').textContent = `クリア ${cleared} / ${total}`;
 
   const list = $('#questList');
@@ -613,6 +613,12 @@ document.addEventListener('keydown', (e) => {
 });
 
 // ================================================================ 起動
+
+// 遊べないサイズのボタンや説明を隠す
+$$('[data-n], [data-size]').forEach((el) => {
+  const n = +(el.dataset.n || el.dataset.size);
+  if (n && !PLAYABLE_SIZES.includes(n)) el.hidden = true;
+});
 
 applyTheme();
 renderCoins();
