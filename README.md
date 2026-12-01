@@ -27,10 +27,21 @@ python3 -m http.server 8000
 ブラウザで http://localhost:8000 を開きます（ES モジュールのため file:// では動きません）。
 GitHub Pages で公開すればスマホから直接遊べます。
 
+## PWA（ホーム画面に追加）
+
+HTTPS で公開したページを開き、ホーム画面に追加するとアプリのように全画面で起動し、オフラインでも遊べます。
+
+- **iPhone / iPad (Safari)**: 共有ボタン →「ホーム画面に追加」
+- **Android (Chrome)**: メニュー →「ホーム画面に追加」または「アプリをインストール」
+
+ファイルを更新したときは `sw.js` の `VERSION` を上げてください（古いキャッシュが入れ替わります）。
+更新は次回起動時に反映されます。
+
 ## 構成
 
 - `index.html`, `style.css` — 画面
 - `js/app.js` — 3D 表示（three.js）と UI
 - `js/sudoku.js` — ルール・ソルバー・問題生成（DOM 非依存）
+- `manifest.webmanifest`, `sw.js`, `icons/` — PWA 設定・オフラインキャッシュ・アイコン
 - `vendor/` — three.js r160（MIT）
 - `test/` — `node --test test/*.mjs`

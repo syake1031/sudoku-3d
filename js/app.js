@@ -520,3 +520,10 @@ startGame(last?.n === 4 ? 4 : 3);
 if (!last) $('#help').showModal();
 resize();
 loop();
+
+// PWA: オフラインで遊べるよう Service Worker を登録
+if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js').catch(() => { /* 登録できなくてもゲームは動く */ });
+  });
+}
