@@ -94,10 +94,10 @@
           <span id="timer">0:00</span>
           <span id="progress">0 / 27</span>
         </div>
-        <div class="stage-tools">
-          <button id="focusBtn" class="chip" aria-pressed="false">断面のみ</button>
-          <label class="chip gap">間隔<input id="gapRange" type="range" min="0" max="100" value="35"></label>
-          <button id="resetViewBtn" class="chip">視点</button>
+        <div class="view-tools">
+          <button id="focusBtn" class="chip" aria-pressed="false" title="選んだ断面だけを表示">断面のみ</button>
+          <button id="gapBtn" class="chip" title="マスの間隔を切り替え">間隔 <b id="gapLabel">中</b></button>
+          <button id="resetViewBtn" class="chip" title="見る向きを元に戻す">視点 ⟲</button>
         </div>
       </section>
 
@@ -110,15 +110,19 @@
           </div>
           <div class="seg small" id="layerSeg" aria-label="層"></div>
         </div>
-        <div class="slice-wrap">
-          <div id="slice" class="slice"></div>
+        <div class="play">
+          <div class="slice-wrap">
+            <div id="slice" class="slice"></div>
+          </div>
+          <div class="controls">
+            <div id="pad" class="pad"></div>
+            <div class="tools">
+              <button id="eraseBtn" class="tool"><span class="ti">⌫</span>消す</button>
+              <button id="memoBtn" class="tool" aria-pressed="false"><span class="ti">✎</span><span>メモ<b class="memo-state">OFF</b></span></button>
+              <button id="hintBtn" class="tool hint"><span class="ti">💡</span>ヒント</button>
+            </div>
+          </div>
         </div>
-        <div class="tools">
-          <button id="eraseBtn" class="tool"><span class="ti">⌫</span>消す</button>
-          <button id="memoBtn" class="tool" aria-pressed="false"><span class="ti">✎</span>メモ <b class="memo-state">OFF</b></button>
-          <button id="hintBtn" class="tool hint"><span class="ti">💡</span>ヒント</button>
-        </div>
-        <div id="pad" class="pad"></div>
       </section>
     </section>
   </div>

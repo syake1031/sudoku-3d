@@ -216,9 +216,18 @@ export class CubeView {
   fitDistance() {
     const span = (this.rules.n - 1) * this.spacing() + 1;
     const fov = THREE.MathUtils.degToRad(this.camera.fov);
-    const fitH = span * 1.9 / (2 * Math.tan(fov / 2));
+    const fitH = span * 1.6 / (2 * Math.tan(fov / 2));
     const fitW = fitH / Math.min(1, this.camera.aspect);
     return Math.max(fitH, fitW);
+  }
+
+  // 向きはそのままで、立方体全体が収まる距離に合わせる
+  fit() {
+    const d = this.fitDistance();
+    this.camera.position.setLength(d);
+    this.controls.minDistance = d * 0.4;
+    this.controls.maxDistance = d * 2.5;
+    this.needsRender = true;
   }
 
   resetView() {
