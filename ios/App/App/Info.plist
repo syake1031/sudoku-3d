@@ -40,10 +40,9 @@
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>
 	</array>
-	<key>UIStatusBarStyle</key>
-	<string>UIStatusBarStyleLightContent</string>
+	<!-- ステータスバーの色はアプリ内のテーマに合わせて StatusBar プラグインで切り替える -->
 	<key>UIViewControllerBasedStatusBarAppearance</key>
-	<false/>
+	<true/>
 
 	<!-- ===== 広告 (AdMob) ===== -->
 	<!-- AdMob のアプリ ID。今は Google 公式のテスト用 ID。本番前に自分のアプリ ID (ca-app-pub-...~...) に置き換える -->

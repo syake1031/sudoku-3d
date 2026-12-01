@@ -1,177 +1,499 @@
-import * as THREE from '../vendor/three.module.min.js';
-import { OrbitControls } from '../vendor/OrbitControls.js';
 import { generatePuzzle, createRules, findConflicts, isSolved } from './sudoku.js';
-import { initAds, isNativeApp, maybeShowInterstitial, hintNeedsAd, watchAdForHint } from './ads.js';
+import { stageCount, stageLabel, generateStage } from './stages.js';
+import { profile, onChange, storage, HINT_COST, LOGIN_REWARDS } from './profile.js';
+import { CubeView, AXES } from './scene.js';
+import { initAds, isNativeApp, adsAvailable, maybeShowInterstitial, watchAdForHint } from './ads.js';
 
-const AXES = ['x', 'y', 'z'];
-const AXIS_COLOR = { x: '#f87171', y: '#4ade80', z: '#60a5fa' };
 const $ = (s) => document.querySelector(s);
+const $$ = (s) => document.querySelectorAll(s);
+const DIFF_LABEL = { easy: 'かんたん', normal: 'ふつう', hard: 'むずかしい' };
+const CURRENT_KEY = 'sudoku3d:current';
 
-// ---------------------------------------------------------------- 状態
+// ================================================================ テーマ
 
-const state = {
-  n: 3,
-  difficulty: 'normal',
-  rules: null,
-  puzzle: [],
-  solution: [],
-  grid: [],
-  selected: -1,
-  axis: 'z',
-  layer: 0,
-  focus: false,
-  gap: 0.35,
-  elapsed: 0,
-  startedAt: 0,
-  solved: false,
-  hints: 0,
-};
+const lightQuery = window.matchMedia('(prefers-color-scheme: light)');
 
-const storage = {
-  get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
-  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* 保存できなくても続行 */ } },
-};
-
-function saveGame() {
-  storage.set(`sudoku3d:${state.n}`, {
-    difficulty: state.difficulty,
-    puzzle: state.puzzle,
-    solution: state.solution,
-    grid: state.grid,
-    elapsed: currentElapsed(),
-    solved: state.solved,
-    hints: state.hints,
-  });
-  storage.set('sudoku3d:last', { n: state.n, difficulty: state.difficulty });
+function resolvedTheme() {
+  const t = profile.settings.theme;
+  return t === 'auto' ? (lightQuery.matches ? 'light' : 'dark') : t;
 }
 
-function currentElapsed() {
-  return state.solved ? state.elapsed : state.elapsed + (Date.now() - state.startedAt);
+function applyTheme() {
+  const setting = profile.settings.theme;
+  const resolved = resolvedTheme();
+  document.documentElement.dataset.theme = setting;
+  document.querySelector('meta[name="theme-color"]').content = resolved === 'light' ? '#f1f5f9' : '#0f172a';
+  $$('#themeSeg button').forEach((b) => b.classList.toggle('on', b.dataset.theme === setting));
+  view.setPalette(resolved);
+  if (game) refreshGame();
+  // アプリ版: ステータスバーの文字色を合わせる (DARK = 白文字)
+  const sb = window.Capacitor?.Plugins?.StatusBar;
+  if (sb) sb.setStyle({ style: resolved === 'light' ? 'LIGHT' : 'DARK' }).catch(() => {});
 }
+lightQuery.addEventListener?.('change', applyTheme);
 
-function startGame(n, { fresh = false } = {}) {
-  state.n = n;
-  const saved = !fresh && storage.get(`sudoku3d:${n}`);
-  if (saved && saved.grid?.length === n ** 3) {
-    state.rules = createRules(n);
-    state.difficulty = saved.difficulty;
-    state.puzzle = saved.puzzle;
-    state.solution = saved.solution;
-    state.grid = saved.grid;
-    state.elapsed = saved.elapsed || 0;
-    state.solved = !!saved.solved;
-    state.hints = saved.hints || 0;
-  } else {
-    const g = generatePuzzle(n, state.difficulty);
-    state.rules = g.rules;
-    state.puzzle = g.puzzle;
-    state.solution = g.solution;
-    state.grid = g.puzzle.slice();
-    state.elapsed = 0;
-    state.solved = false;
-    state.hints = 0;
+// ================================================================ 画面切り替え
+
+let screen = 'home';
+
+function show(name) {
+  if (screen === 'game' && name !== 'game') pauseTimer();
+  screen = name;
+  $$('.screen').forEach((s) => { s.hidden = s.dataset.screen !== name; });
+  view.setActive(name === 'game');
+  if (name === 'home') renderHome();
+  if (name === 'stages') renderStages();
+  if (name === 'game') {
+    resumeTimer();
+    if (!storage.get('sudoku3d:seenHelp')) {
+      storage.set('sudoku3d:seenHelp', true);
+      $('#help').showModal();
+    }
   }
-  state.startedAt = Date.now();
-  state.selected = state.grid.findIndex((v) => v === 0);
-  state.layer = Math.min(state.layer, n - 1);
-  if (state.selected >= 0) state.layer = state.rules.coord(state.selected)[AXES.indexOf(state.axis)];
+}
 
-  $('#difficulty').value = state.difficulty;
-  document.querySelectorAll('#sizeSeg button').forEach((b) => b.classList.toggle('on', +b.dataset.n === n));
+$$('[data-back]').forEach((b) => b.addEventListener('click', () => {
+  if (screen === 'game') {
+    saveGame();
+    show(game?.mode === 'stage' ? 'stages' : 'home');
+  } else {
+    show('home');
+  }
+}));
+
+// ================================================================ コイン表示・トースト
+
+let lastCoins = profile.coins;
+function renderCoins() {
+  $$('[data-coins] b').forEach((b) => { b.textContent = profile.coins; });
+  if (profile.coins > lastCoins) {
+    $$('[data-coins]').forEach((el) => {
+      el.classList.remove('bump');
+      void el.offsetWidth;
+      el.classList.add('bump');
+    });
+  }
+  lastCoins = profile.coins;
+}
+onChange(renderCoins);
+
+let toastTimer = 0;
+function toast(msg) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 1800);
+}
+
+$$('[data-coins]').forEach((b) => b.addEventListener('click', () => toast(`コイン ${profile.coins} 枚（ヒント1回 ${HINT_COST} 枚）`)));
+
+// ================================================================ ホーム
+
+function renderHome() {
+  const cur = storage.get(CURRENT_KEY);
+  const cont = $('#continueBtn');
+  cont.hidden = !(cur && !cur.solved);
+  if (!cont.hidden) {
+    $('#continueInfo').textContent = cur.mode === 'stage'
+      ? `ステージ ${stageLabel(cur.n, cur.stage)}`
+      : `フリー ${cur.n}×${cur.n}×${cur.n} ${DIFF_LABEL[cur.difficulty] || ''}`;
+  }
+  const total = stageCount(3) + stageCount(4);
+  const cleared = profile.clearedCount(3) + profile.clearedCount(4);
+  $('#stagesInfo').textContent = `クリア ${cleared} / ${total}`;
+
+  const list = $('#questList');
+  list.innerHTML = '';
+  for (const q of profile.quests()) {
+    const li = document.createElement('li');
+    const pct = Math.round((q.progress / q.target) * 100);
+    li.innerHTML = `
+      <div class="q-main">
+        <div class="q-label">${q.label}（${q.progress}/${q.target}）</div>
+        <div class="q-bar"><i style="width:${pct}%"></i></div>
+      </div>`;
+    if (q.claimed) {
+      const s = document.createElement('span');
+      s.className = 'claimed';
+      s.textContent = '受取済み';
+      li.appendChild(s);
+    } else {
+      const b = document.createElement('button');
+      b.textContent = `🪙 ${q.reward}`;
+      b.disabled = !q.done;
+      if (q.done) b.classList.add('primary');
+      b.addEventListener('click', () => {
+        const got = profile.claimQuest(q.id);
+        if (got) toast(`クエスト報酬 +${got} コイン`);
+        renderHome();
+      });
+      li.appendChild(b);
+    }
+    list.appendChild(li);
+  }
+  const unclaimed = profile.unclaimedQuestCount();
+  $('#questBadge').hidden = !unclaimed;
+  $('#questBadge').textContent = unclaimed;
+
+  const streak = profile.loginStreak();
+  $('#loginLine').textContent = streak > 1 ? `🔥 ${streak}日連続ログイン中` : '';
+}
+
+$('#continueBtn').addEventListener('click', () => {
+  if (loadGame(storage.get(CURRENT_KEY))) show('game');
+});
+$('#stagesBtn').addEventListener('click', () => show('stages'));
+$('#freeBtn').addEventListener('click', () => $('#freeDialog').showModal());
+
+// ---- ログインボーナス ----
+
+function checkLoginBonus() {
+  const b = profile.pendingLoginBonus();
+  if (!b || document.querySelector('dialog[open]')) return;
+  $('#loginStreak').textContent = b.streak > 1 ? `${b.streak}日連続ログイン！` : '今日もようこそ！';
+  const ol = $('#loginDays');
+  ol.innerHTML = '';
+  LOGIN_REWARDS.forEach((r, k) => {
+    const li = document.createElement('li');
+    li.innerHTML = `${k + 1}日目<b>${r}</b>`;
+    if (k + 1 < b.day) li.classList.add('got');
+    if (k + 1 === b.day) li.classList.add('today');
+    ol.appendChild(li);
+  });
+  $('#loginBonus').showModal();
+}
+
+$('#loginBonus').addEventListener('close', () => {
+  const b = profile.claimLoginBonus();
+  if (b) toast(`ログインボーナス +${b.reward} コイン`);
+  if (screen === 'home') renderHome();
+});
+
+// ---- フリープレイ ----
+
+let freeN = 3;
+let freeDiff = 'normal';
+$$('#freeSizeSeg button').forEach((b) => b.addEventListener('click', () => {
+  freeN = +b.dataset.n;
+  $$('#freeSizeSeg button').forEach((x) => x.classList.toggle('on', x === b));
+}));
+$$('#freeDiffSeg button').forEach((b) => b.addEventListener('click', () => {
+  freeDiff = b.dataset.d;
+  $$('#freeDiffSeg button').forEach((x) => x.classList.toggle('on', x === b));
+}));
+$('#freeDialog').addEventListener('close', () => {
+  if ($('#freeDialog').returnValue === 'start') {
+    startFree(freeN, freeDiff);
+    show('game');
+  }
+});
+
+// ---- 設定 ----
+
+$('#settingsBtn').addEventListener('click', () => $('#settings').showModal());
+$$('#themeSeg button').forEach((b) => b.addEventListener('click', () => {
+  profile.setSetting('theme', b.dataset.theme);
+  applyTheme();
+}));
+$('#settingsHelpBtn').addEventListener('click', () => {
+  $('#settings').close();
+  $('#help').showModal();
+});
+
+// ================================================================ ステージ選択
+
+let stagesN = 3;
+
+function renderStages() {
+  $$('#stageSizeSeg button').forEach((b) => b.classList.toggle('on', +b.dataset.n === stagesN));
+  const n = stagesN;
+  const count = stageCount(n);
+  $('#stageSummary').textContent =
+    `クリア ${profile.clearedCount(n)} / ${count}　・　★ ${profile.totalStars(n)} / ${count * 3}`;
+  const grid = $('#stageGrid');
+  grid.innerHTML = '';
+  let currentMarked = false;
+  for (let i = 0; i < count; i++) {
+    const b = document.createElement('button');
+    b.className = 'stage-tile';
+    b.dataset.stage = i;
+    const stars = profile.stars(n, i);
+    const unlocked = profile.isUnlocked(n, i);
+    if (!unlocked) {
+      b.classList.add('locked');
+      b.innerHTML = '🔒';
+    } else {
+      if (stars) b.classList.add('cleared');
+      else if (!currentMarked) { b.classList.add('current'); currentMarked = true; }
+      const s = [1, 2, 3].map((k) => (k <= stars ? '★' : '<span class="off">★</span>')).join('');
+      b.innerHTML = `${i + 1}<span class="stars">${s}</span>`;
+    }
+    b.addEventListener('click', () => {
+      if (!unlocked) { toast('前のステージをクリアすると遊べます'); return; }
+      startStage(n, i);
+      show('game');
+    });
+    grid.appendChild(b);
+  }
+}
+
+$$('#stageSizeSeg button').forEach((b) => b.addEventListener('click', () => {
+  stagesN = +b.dataset.n;
+  renderStages();
+}));
+
+// ================================================================ ゲーム
+
+const view = new CubeView($('#view'), { onPick: (i) => select(i) });
+let game = null;
+let focus = false;
+let memoMode = false;
+
+function newGameState(base) {
+  return {
+    axis: 'z',
+    layer: 0,
+    selected: -1,
+    elapsed: 0,
+    solved: false,
+    hints: 0,
+    hinted: [],
+    memos: new Array(base.n ** 3).fill(0),
+    ...base,
+    rules: createRules(base.n),
+    startedAt: 0,
+    running: false,
+  };
+}
+
+function startStage(n, stage) {
+  const cur = storage.get(CURRENT_KEY);
+  if (cur && cur.mode === 'stage' && cur.n === n && cur.stage === stage && !cur.solved && loadGame(cur)) return;
+  const g = generateStage(n, stage);
+  setGame(newGameState({ mode: 'stage', n, stage, puzzle: g.puzzle, solution: g.solution, grid: g.puzzle.slice() }));
+}
+
+function startFree(n, difficulty) {
+  const g = generatePuzzle(n, difficulty);
+  setGame(newGameState({ mode: 'free', n, difficulty, puzzle: g.puzzle, solution: g.solution, grid: g.puzzle.slice() }));
+}
+
+function loadGame(saved) {
+  if (!saved || !saved.grid || saved.grid.length !== saved.n ** 3) return false;
+  setGame(newGameState(saved));
+  return true;
+}
+
+function setGame(g) {
+  game = g;
+  if (game.selected < 0) game.selected = game.grid.findIndex((v) => v === 0);
+  if (game.selected >= 0) game.layer = game.rules.coord(game.selected)[AXES.indexOf(game.axis)];
+
+  $('#gameTitle').textContent = game.mode === 'stage'
+    ? `ステージ ${stageLabel(game.n, game.stage)}`
+    : `フリー ${game.n}×${game.n}×${game.n}・${DIFF_LABEL[game.difficulty]}`;
+  $('#newBtn').hidden = game.mode !== 'free';
   buildLayerButtons();
   buildPad();
-  buildScene();
-  resetView();
-  refresh();
+  view.build(game.rules);
+  view.resetView();
+  if (screen === 'game') resumeTimer();
+  refreshGame();
   saveGame();
 }
 
-// ---------------------------------------------------------------- 入力
+function saveGame() {
+  if (!game) return;
+  const { rules, running, startedAt, ...rest } = game;
+  storage.set(CURRENT_KEY, { ...rest, elapsed: currentElapsed() });
+}
+
+// ---- タイマー (ゲーム画面が表示されている間だけ進む) ----
+
+function currentElapsed() {
+  if (!game) return 0;
+  return game.elapsed + (game.running ? Date.now() - game.startedAt : 0);
+}
+function pauseTimer() {
+  if (!game || !game.running) return;
+  game.elapsed = currentElapsed();
+  game.running = false;
+  saveGame();
+}
+function resumeTimer() {
+  if (!game || game.running || game.solved || document.hidden) return;
+  game.startedAt = Date.now();
+  game.running = true;
+}
+
+function fmtTime(ms) {
+  const s = Math.floor(ms / 1000);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+setInterval(() => {
+  if (game && screen === 'game') $('#timer').textContent = fmtTime(currentElapsed());
+}, 500);
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) pauseTimer();
+  else {
+    if (screen === 'game') resumeTimer();
+    if (screen === 'home') { renderHome(); checkLoginBonus(); }
+  }
+});
+
+// ---- 入力 ----
+
+const isLocked = (i) => !!game.puzzle[i] || game.hinted.includes(i);
 
 function setValue(v) {
-  const i = state.selected;
-  if (i < 0 || state.puzzle[i] || state.solved) return;
-  state.grid[i] = state.grid[i] === v ? 0 : v;
-  checkSolved();
-  refresh();
-  saveGame();
-}
-
-function checkSolved() {
-  if (!state.solved && isSolved(state.rules, state.grid)) {
-    state.elapsed = currentElapsed();
-    state.solved = true;
-    setTimeout(showWin, 350);
+  const i = game?.selected ?? -1;
+  if (i < 0 || isLocked(i) || game.solved) return;
+  if (memoMode) {
+    if (v === 0) game.memos[i] = 0;
+    else if (!game.grid[i]) game.memos[i] ^= 1 << v;
+  } else {
+    game.grid[i] = v && game.grid[i] === v ? 0 : v;
+    if (game.grid[i]) {
+      game.memos[i] = 0;
+      // 同じ列・ブロックのメモから、この数字を自動で消す
+      for (const p of game.rules.peers[i]) game.memos[p] &= ~(1 << v);
+    }
+    checkSolved();
   }
-}
-
-// ヒント: 選択中のマス (空欄か間違い) に正解を入れる。なければ別の空欄を探す
-function hintTarget() {
-  const { grid, puzzle, solution } = state;
-  const needs = (i) => !puzzle[i] && grid[i] !== solution[i];
-  if (state.selected >= 0 && needs(state.selected)) return state.selected;
-  const a = AXES.indexOf(state.axis);
-  const all = [...grid.keys()].filter(needs);
-  return all.find((i) => state.rules.coord(i)[a] === state.layer) ?? all[0] ?? -1;
-}
-
-let hintBusy = false;
-async function useHint() {
-  if (state.solved || hintBusy) return;
-  const target = hintTarget();
-  if (target < 0) return;
-  if (hintNeedsAd()) {
-    $('#hintAsk').showModal();
-    return;
-  }
-  giveHint(target);
-}
-
-async function giveHintAfterAd() {
-  hintBusy = true;
-  try {
-    if (await watchAdForHint()) giveHint(hintTarget());
-  } finally {
-    hintBusy = false;
-  }
-}
-
-function giveHint(i) {
-  if (i < 0) return;
-  state.grid[i] = state.solution[i];
-  state.hints++;
-  select(i);
-  checkSolved();
-  refresh();
+  refreshGame();
   saveGame();
 }
 
 function select(i, { syncLayer = true } = {}) {
-  state.selected = i;
-  if (syncLayer && i >= 0) state.layer = state.rules.coord(i)[AXES.indexOf(state.axis)];
-  refresh();
+  game.selected = i;
+  if (syncLayer && i >= 0) game.layer = game.rules.coord(i)[AXES.indexOf(game.axis)];
+  refreshGame();
 }
 
 function setAxis(axis) {
-  state.axis = axis;
-  if (state.selected >= 0) state.layer = state.rules.coord(state.selected)[AXES.indexOf(axis)];
-  refresh();
+  game.axis = axis;
+  if (game.selected >= 0) game.layer = game.rules.coord(game.selected)[AXES.indexOf(axis)];
+  refreshGame();
 }
 
 function setLayer(layer) {
-  state.layer = layer;
-  // 選択中のマスが断面外になったら、同じ位置の断面上のマスへ移動
-  if (state.selected >= 0) {
-    const c = state.rules.coord(state.selected);
-    c[AXES.indexOf(state.axis)] = layer;
-    state.selected = state.rules.idx(...c);
+  game.layer = layer;
+  if (game.selected >= 0) {
+    const c = game.rules.coord(game.selected);
+    c[AXES.indexOf(game.axis)] = layer;
+    game.selected = game.rules.idx(...c);
   }
-  refresh();
+  refreshGame();
 }
 
-// 断面の 2D 配置 (上の行から順に、セル番号の配列)
+function setMemoMode(on) {
+  memoMode = on;
+  $('#memoBtn').setAttribute('aria-pressed', on);
+  $('#memoBtn .memo-state').textContent = on ? 'ON' : 'OFF';
+  $('#pad').classList.toggle('memo-mode', on);
+}
+
+// ---- クリア ----
+
+let lastResult = null;
+
+function checkSolved() {
+  if (game.solved || !isSolved(game.rules, game.grid)) return;
+  game.elapsed = currentElapsed();
+  game.running = false;
+  game.solved = true;
+  const unclaimedBefore = profile.unclaimedQuestCount();
+  lastResult = profile.recordClear({ mode: game.mode, n: game.n, stage: game.stage, hints: game.hints });
+  lastResult.newQuest = profile.unclaimedQuestCount() > unclaimedBefore;
+  setTimeout(showWin, 400);
+}
+
+function showWin() {
+  const r = lastResult || {};
+  const stage = game.mode === 'stage';
+  $('#winTitle').textContent = stage ? `🎉 ステージ ${stageLabel(game.n, game.stage)} クリア！` : '🎉 クリア！';
+  $('#winStars').innerHTML = stage
+    ? [1, 2, 3].map((k) => (k <= r.stars ? '★' : '<span class="off">★</span>')).join('')
+    : '';
+  const hint = game.hints ? `・ヒント ${game.hints} 回` : '・ヒントなし';
+  $('#winText').textContent = `タイム ${fmtTime(game.elapsed)}${hint}`;
+  const rewards = [];
+  if (r.coins) rewards.push(`初クリアボーナス +${r.coins} コイン`);
+  if (r.newQuest) rewards.push('クエスト達成！ホームで報酬を受け取れます');
+  $('#winReward').innerHTML = rewards.join('<br>');
+
+  const hasNext = stage && game.stage + 1 < stageCount(game.n);
+  $('#winBackBtn').textContent = stage ? 'ステージ選択' : 'ホーム';
+  $('#winNextBtn').textContent = stage ? (hasNext ? '次のステージ ›' : 'ステージ選択') : '次の問題 ›';
+  $('#winNextBtn').value = stage && !hasNext ? 'back' : 'next';
+  $('#win').showModal();
+}
+
+$('#win').addEventListener('close', async () => {
+  const action = $('#win').returnValue;
+  await maybeShowInterstitial();
+  if (action === 'next') {
+    if (game.mode === 'stage') startStage(game.n, game.stage + 1);
+    else startFree(game.n, game.difficulty);
+  } else if (action === 'back') {
+    show(game.mode === 'stage' ? 'stages' : 'home');
+  }
+});
+
+// ---- ヒント ----
+
+function hintTarget() {
+  const { grid, puzzle, solution } = game;
+  const needs = (i) => !puzzle[i] && grid[i] !== solution[i];
+  if (game.selected >= 0 && needs(game.selected)) return game.selected;
+  const a = AXES.indexOf(game.axis);
+  const all = [...grid.keys()].filter(needs);
+  return all.find((i) => game.rules.coord(i)[a] === game.layer) ?? all[0] ?? -1;
+}
+
+function openHint() {
+  if (!game || game.solved) return;
+  if (hintTarget() < 0) { toast('ヒントを使えるマスがありません'); return; }
+  const enough = profile.coins >= HINT_COST;
+  $('#hintCoinsBtn').disabled = !enough;
+  $('#hintCoinsBtn').textContent = enough
+    ? `🪙 ${HINT_COST} コインで使う（所持 ${profile.coins}）`
+    : `🪙 コインが足りません（${profile.coins} / ${HINT_COST}）`;
+  $('#hintAdBtn').hidden = !adsAvailable();
+  $('#hintAsk').showModal();
+}
+
+$('#hintAsk').addEventListener('close', async () => {
+  const how = $('#hintAsk').returnValue;
+  if (how === 'coins') {
+    if (profile.spendCoins(HINT_COST)) giveHint(hintTarget());
+  } else if (how === 'ad') {
+    if (await watchAdForHint()) giveHint(hintTarget());
+    else toast('動画を最後まで見るとヒントがもらえます');
+  }
+});
+
+function giveHint(i) {
+  if (i < 0 || game.solved) return;
+  const v = game.solution[i];
+  game.grid[i] = v;
+  game.memos[i] = 0;
+  for (const p of game.rules.peers[i]) game.memos[p] &= ~(1 << v);
+  game.hints++;
+  if (!game.hinted.includes(i)) game.hinted.push(i);
+  profile.recordHint();
+  select(i);
+  checkSolved();
+  refreshGame();
+  saveGame();
+}
+
+// ---- UI 構築 ----
+
 function sliceRows(axis, layer) {
-  const { n, idx } = state.rules;
+  const { n, idx } = game.rules;
   const r = [...Array(n).keys()];
   const rev = [...r].reverse();
   if (axis === 'z') return rev.map((y) => r.map((x) => idx(x, y, layer)));    // 正面から: 右=+X, 上=+Y
@@ -179,12 +501,10 @@ function sliceRows(axis, layer) {
   return rev.map((y) => rev.map((z) => idx(layer, y, z)));                    // 右から: 右=-Z, 上=+Y
 }
 
-// ---------------------------------------------------------------- UI 構築
-
 function buildLayerButtons() {
   const seg = $('#layerSeg');
   seg.innerHTML = '';
-  for (let k = 0; k < state.n; k++) {
+  for (let k = 0; k < game.n; k++) {
     const b = document.createElement('button');
     b.textContent = k + 1;
     b.dataset.layer = k;
@@ -196,396 +516,110 @@ function buildLayerButtons() {
 function buildPad() {
   const pad = $('#pad');
   pad.innerHTML = '';
-  pad.style.setProperty('--cols', state.n + 2);
-  for (let v = 1; v <= state.n; v++) {
+  pad.style.setProperty('--cols', game.n);
+  for (let v = 1; v <= game.n; v++) {
     const b = document.createElement('button');
     b.textContent = v;
     b.dataset.v = v;
     b.addEventListener('click', () => setValue(v));
     pad.appendChild(b);
   }
-  const e = document.createElement('button');
-  e.textContent = '消す';
-  e.className = 'erase';
-  e.addEventListener('click', () => setValue(0));
-  pad.appendChild(e);
-  const h = document.createElement('button');
-  h.className = 'hint';
-  h.innerHTML = isNativeApp ? '<span>ヒント</span><small>▶ 動画</small>' : '<span>ヒント</span>';
-  h.addEventListener('click', useHint);
-  pad.appendChild(h);
+  setMemoMode(false);
 }
 
-// ---------------------------------------------------------------- 3D
-
-const canvas = $('#view');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 100);
-const controls = new OrbitControls(camera, canvas);
-controls.enableDamping = true;
-controls.enablePan = false;
-controls.rotateSpeed = 0.9;
-
-scene.add(new THREE.AmbientLight(0xffffff, 1.6));
-const sun = new THREE.DirectionalLight(0xffffff, 1.6);
-sun.position.set(3, 5, 4);
-scene.add(sun);
-
-let world = null;          // 盤面ごとのオブジェクト
-let needsRender = true;
-const boxGeo = new THREE.BoxGeometry(0.9, 0.9, 0.9);
-const edgeGeo = new THREE.EdgesGeometry(boxGeo);
-
-const textCache = new Map();
-function textTexture(text, color) {
-  const key = `${text}|${color}`;
-  if (!textCache.has(key)) {
-    const c = document.createElement('canvas');
-    c.width = c.height = 128;
-    const g = c.getContext('2d');
-    g.font = 'bold 96px system-ui, sans-serif';
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.lineWidth = 10;
-    g.strokeStyle = 'rgba(15,23,42,0.85)';
-    g.strokeText(text, 64, 70);
-    g.fillStyle = color;
-    g.fillText(text, 64, 70);
-    const t = new THREE.CanvasTexture(c);
-    t.colorSpace = THREE.SRGBColorSpace;
-    t.anisotropy = 4;
-    textCache.set(key, t);
-  }
-  return textCache.get(key);
-}
-
-function disposeWorld() {
-  if (!world) return;
-  scene.remove(world.root);
-  world.root.traverse((o) => {
-    if (o.material) o.material.dispose();
-    if (o.geometry && o.geometry !== boxGeo && o.geometry !== edgeGeo) o.geometry.dispose();
-  });
-  world = null;
-}
-
-function buildScene() {
-  disposeWorld();
-  const root = new THREE.Group();
-  const cells = [];
-  for (let i = 0; i < state.rules.cellCount; i++) {
-    const mesh = new THREE.Mesh(boxGeo, new THREE.MeshLambertMaterial({ transparent: true, depthWrite: false }));
-    mesh.userData.cell = i;
-    const edges = new THREE.LineSegments(edgeGeo, new THREE.LineBasicMaterial({ transparent: true }));
-    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthWrite: false }));
-    sprite.scale.setScalar(0.62);
-    sprite.renderOrder = 2;
-    const g = new THREE.Group();
-    g.add(mesh, edges, sprite);
-    root.add(g);
-    cells.push({ group: g, mesh, edges, sprite });
-  }
-
-  // 現在の断面を示す枠
-  const sliceFill = new THREE.Mesh(
-    new THREE.BoxGeometry(1, 1, 1),
-    new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.07, depthWrite: false }),
-  );
-  const sliceEdge = new THREE.LineSegments(
-    new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1)),
-    new THREE.LineBasicMaterial({ transparent: true, opacity: 0.9 }),
-  );
-  const slice = new THREE.Group();
-  slice.add(sliceFill, sliceEdge);
-  root.add(slice);
-
-  // 軸の矢印とラベル
-  const axes = new THREE.Group();
-  for (const a of AXES) {
-    const dir = new THREE.Vector3(a === 'x' ? 1 : 0, a === 'y' ? 1 : 0, a === 'z' ? 1 : 0);
-    const arrow = new THREE.ArrowHelper(dir, new THREE.Vector3(), 1, AXIS_COLOR[a], 0.25, 0.15);
-    const label = new THREE.Sprite(new THREE.SpriteMaterial({ map: textTexture(a.toUpperCase(), AXIS_COLOR[a]), depthWrite: false }));
-    label.scale.setScalar(0.45);
-    label.position.copy(dir).multiplyScalar(1.3);
-    axes.add(arrow, label);
-  }
-  root.add(axes);
-
-  scene.add(root);
-  world = { root, cells, slice, sliceFill, sliceEdge, axes };
-  layoutScene();
-}
-
-function spacing() {
-  return 1 + state.gap * 1.2;
-}
-
-function layoutScene() {
-  if (!world) return;
-  const { n, coord } = state.rules;
-  const s = spacing();
-  const off = (n - 1) / 2;
-  world.cells.forEach((c, i) => {
-    const [x, y, z] = coord(i);
-    c.group.position.set((x - off) * s, (y - off) * s, (z - off) * s);
-  });
-  const half = ((n - 1) * s + 0.9) / 2;
-  world.axes.position.set(-half - 0.35, -half - 0.35, -half - 0.35);
-  updateSliceFrame();
-  needsRender = true;
-}
-
-function updateSliceFrame() {
-  const { n } = state.rules;
-  const s = spacing();
-  const off = (n - 1) / 2;
-  const span = (n - 1) * s + 1.05;
-  const a = AXES.indexOf(state.axis);
-  const size = [span, span, span];
-  size[a] = 1.05;
-  const pos = [0, 0, 0];
-  pos[a] = (state.layer - off) * s;
-  world.slice.scale.set(...size);
-  world.slice.position.set(...pos);
-  world.sliceFill.material.color.set(AXIS_COLOR[state.axis]);
-  world.sliceEdge.material.color.set(AXIS_COLOR[state.axis]);
-}
-
-function fitDistance() {
-  const span = (state.n - 1) * spacing() + 1;
-  const fov = THREE.MathUtils.degToRad(camera.fov);
-  const fitH = span * 1.9 / (2 * Math.tan(fov / 2));
-  const fitW = fitH / Math.min(1, camera.aspect);
-  return Math.max(fitH, fitW);
-}
-
-function resetView() {
-  const d = fitDistance();
-  camera.position.set(0.75, 0.6, 1.25).normalize().multiplyScalar(d);
-  controls.target.set(0, 0, 0);
-  controls.minDistance = d * 0.4;
-  controls.maxDistance = d * 2.5;
-  controls.update();
-  needsRender = true;
-}
-
-function update3D(conflicts, peers) {
-  if (!world) return;
-  const a = AXES.indexOf(state.axis);
-  const { coord } = state.rules;
-  world.cells.forEach((c, i) => {
-    const v = state.grid[i];
-    const given = !!state.puzzle[i];
-    const sel = i === state.selected;
-    const bad = conflicts.has(i);
-    const inSlice = coord(i)[a] === state.layer;
-    const dim = inSlice ? 1 : state.focus ? 0.06 : 0.45;
-
-    let color, opacity;
-    if (sel) { color = '#facc15'; opacity = 0.95; }
-    else if (given) { color = '#64748b'; opacity = 0.7; }
-    else if (v) { color = bad ? '#7f1d1d' : '#0c4a6e'; opacity = 0.7; }
-    else { color = peers.has(i) ? '#cbd5e1' : '#94a3b8'; opacity = peers.has(i) ? 0.3 : 0.16; }
-    opacity *= dim;
-    c.mesh.material.color.set(color);
-    c.mesh.material.opacity = opacity;
-    c.mesh.visible = opacity > 0.02;
-
-    c.edges.material.color.set(sel ? '#facc15' : inSlice ? AXIS_COLOR[state.axis] : '#64748b');
-    c.edges.material.opacity = inSlice ? 0.9 : state.focus ? 0.08 : 0.35;
-
-    const showText = v && (inSlice || !state.focus);
-    c.sprite.visible = !!showText;
-    if (showText) {
-      const tc = sel ? '#111827' : bad ? '#f87171' : given ? '#ffffff' : '#7dd3fc';
-      c.sprite.material.map = textTexture(String(v), tc);
-      c.sprite.material.opacity = inSlice ? 1 : 0.6;
-      c.sprite.material.needsUpdate = true;
-    }
-  });
-  updateSliceFrame();
-  needsRender = true;
-}
-
-// タップでマス選択 (ドラッグと区別する)
-const pointers = new Map();
-let tapCandidate = null;
-canvas.addEventListener('pointerdown', (e) => {
-  pointers.set(e.pointerId, true);
-  tapCandidate = pointers.size === 1 ? { x: e.clientX, y: e.clientY, t: performance.now() } : null;
-});
-const endPointer = (e) => {
-  pointers.delete(e.pointerId);
-  if (!tapCandidate || e.type !== 'pointerup') { tapCandidate = null; return; }
-  const moved = Math.hypot(e.clientX - tapCandidate.x, e.clientY - tapCandidate.y);
-  const quick = performance.now() - tapCandidate.t < 500;
-  tapCandidate = null;
-  if (moved < 8 && quick) pick(e.clientX, e.clientY);
-};
-canvas.addEventListener('pointerup', endPointer);
-canvas.addEventListener('pointercancel', endPointer);
-
-const raycaster = new THREE.Raycaster();
-function pick(cx, cy) {
-  if (!world) return;
-  const r = canvas.getBoundingClientRect();
-  const ndc = new THREE.Vector2(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1);
-  raycaster.setFromCamera(ndc, camera);
-  const a = AXES.indexOf(state.axis);
-  const targets = world.cells
-    .filter((c) => c.mesh.visible && (!state.focus || state.rules.coord(c.mesh.userData.cell)[a] === state.layer))
-    .map((c) => c.mesh);
-  const hit = raycaster.intersectObjects(targets, false)[0];
-  if (hit) select(hit.object.userData.cell);
-}
-
-function resize() {
-  const r = canvas.parentElement.getBoundingClientRect();
-  renderer.setSize(r.width, r.height, false);
-  camera.aspect = r.width / Math.max(1, r.height);
-  camera.updateProjectionMatrix();
-  needsRender = true;
-}
-new ResizeObserver(resize).observe(canvas.parentElement);
-
-function loop() {
-  if (controls.update()) needsRender = true;
-  if (needsRender) {
-    renderer.render(scene, camera);
-    needsRender = false;
-  }
-  requestAnimationFrame(loop);
-}
-
-// ---------------------------------------------------------------- 描画更新
-
-function refresh() {
-  const { rules, grid, puzzle, n } = state;
+function refreshGame() {
+  if (!game) return;
+  const { rules, grid, puzzle, n, memos } = game;
   const conflicts = findConflicts(rules, grid);
-  const peers = new Set(state.selected >= 0 ? rules.peers[state.selected] : []);
+  const peers = new Set(game.selected >= 0 ? rules.peers[game.selected] : []);
 
-  // 軸・層ボタン
-  document.querySelectorAll('#axisSeg button').forEach((b) => b.classList.toggle('on', b.dataset.axis === state.axis));
-  document.querySelectorAll('#layerSeg button').forEach((b) => b.classList.toggle('on', +b.dataset.layer === state.layer));
+  $$('#axisSeg button').forEach((b) => b.classList.toggle('on', b.dataset.axis === game.axis));
+  $$('#layerSeg button').forEach((b) => b.classList.toggle('on', +b.dataset.layer === game.layer));
 
-  // 断面図
   const el = $('#slice');
   el.style.gridTemplateColumns = `repeat(${n}, auto)`;
-  el.style.setProperty('--slice-color', AXIS_COLOR[state.axis]);
+  el.style.setProperty('--slice-color', `var(--ax-${game.axis})`);
   el.innerHTML = '';
   const b = rules.boxSize;
-  sliceRows(state.axis, state.layer).forEach((row, ri) => {
+  sliceRows(game.axis, game.layer).forEach((row, ri) => {
     row.forEach((i, ci) => {
       const c = document.createElement('div');
       c.className = 'c';
       c.dataset.i = i;
       if (puzzle[i]) c.classList.add('given');
-      if (i === state.selected) c.classList.add('sel');
+      if (game.hinted.includes(i)) c.classList.add('hinted');
+      if (i === game.selected) c.classList.add('sel');
       else if (peers.has(i)) c.classList.add('peer');
       if (conflicts.has(i)) c.classList.add('bad');
       if (b && (ci + 1) % b === 0 && ci < n - 1) c.classList.add('br');
       if (b && (ri + 1) % b === 0 && ri < n - 1) c.classList.add('bb');
-      c.textContent = grid[i] || '';
+      if (grid[i]) {
+        c.textContent = grid[i];
+      } else if (memos[i]) {
+        const m = document.createElement('div');
+        m.className = `memo m${n}`;
+        for (let v = 1; v <= n; v++) {
+          const s = document.createElement('span');
+          s.textContent = memos[i] & (1 << v) ? v : '';
+          m.appendChild(s);
+        }
+        c.appendChild(m);
+      }
       c.addEventListener('click', () => select(i, { syncLayer: false }));
       el.appendChild(c);
     });
   });
 
-  // 数字パッド: 使い切った数字は薄く、ヒントマス選択中は無効
   const counts = new Array(n + 1).fill(0);
   grid.forEach((v) => counts[v]++);
-  const locked = state.selected < 0 || !!puzzle[state.selected] || state.solved;
-  document.querySelectorAll('#pad button').forEach((btn) => {
-    btn.disabled = btn.classList.contains('hint') ? state.solved : locked;
-    const v = +btn.dataset.v;
-    if (v) btn.classList.toggle('done', counts[v] >= n * n);
+  const locked = game.selected < 0 || isLocked(game.selected) || game.solved;
+  $$('#pad button').forEach((btn) => {
+    btn.disabled = locked;
+    btn.classList.toggle('done', !memoMode && counts[+btn.dataset.v] >= n * n);
   });
+  $('#eraseBtn').disabled = locked;
+  $('#memoBtn').disabled = game.solved;
+  $('#hintBtn').disabled = game.solved;
 
   $('#progress').textContent = `${grid.filter((v) => v).length} / ${rules.cellCount}`;
-  update3D(conflicts, peers);
+  $('#timer').textContent = fmtTime(currentElapsed());
+  view.update({ grid, puzzle, selected: game.selected, axis: game.axis, layer: game.layer, focus, conflicts, peers });
 }
 
-function fmtTime(ms) {
-  const s = Math.floor(ms / 1000);
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-}
+// ---- ゲーム画面のイベント ----
 
-setInterval(() => {
-  if (state.rules) $('#timer').textContent = fmtTime(currentElapsed());
-}, 500);
-
-function showWin() {
-  const label = { easy: 'かんたん', normal: 'ふつう', hard: 'むずかしい' }[state.difficulty];
-  const hint = state.hints ? `（ヒント ${state.hints} 回）` : '';
-  $('#winText').textContent = `${state.n}×${state.n}×${state.n}（${label}）を ${fmtTime(state.elapsed)} で解きました。${hint}`;
-  $('#win').showModal();
-}
-
-// ---------------------------------------------------------------- イベント
-
-document.querySelectorAll('#sizeSeg button').forEach((b) =>
-  b.addEventListener('click', () => {
-    if (+b.dataset.n !== state.n) { saveGame(); startGame(+b.dataset.n); }
-  }),
-);
-document.querySelectorAll('#axisSeg button').forEach((b) => b.addEventListener('click', () => setAxis(b.dataset.axis)));
-$('#difficulty').addEventListener('change', (e) => {
-  state.difficulty = e.target.value;
-  startGame(state.n, { fresh: true });
-});
-$('#newBtn').addEventListener('click', () => startGame(state.n, { fresh: true }));
+$$('#axisSeg button').forEach((b) => b.addEventListener('click', () => setAxis(b.dataset.axis)));
+$('#eraseBtn').addEventListener('click', () => setValue(0));
+$('#memoBtn').addEventListener('click', () => { setMemoMode(!memoMode); refreshGame(); });
+$('#hintBtn').addEventListener('click', openHint);
+$('#newBtn').addEventListener('click', () => startFree(game.n, game.difficulty));
 $('#helpBtn').addEventListener('click', () => $('#help').showModal());
-$('#win').addEventListener('close', async () => {
-  const next = $('#win').returnValue === 'new';
-  await maybeShowInterstitial();
-  if (next) startGame(state.n, { fresh: true });
-});
-$('#hintAsk').addEventListener('close', () => {
-  if ($('#hintAsk').returnValue === 'ok') giveHintAfterAd();
-});
 $('#focusBtn').addEventListener('click', (e) => {
-  state.focus = !state.focus;
-  e.currentTarget.setAttribute('aria-pressed', state.focus);
-  refresh();
+  focus = !focus;
+  e.currentTarget.setAttribute('aria-pressed', focus);
+  refreshGame();
 });
-$('#gapRange').addEventListener('input', (e) => {
-  state.gap = e.target.value / 100;
-  layoutScene();
-});
-$('#resetViewBtn').addEventListener('click', resetView);
+$('#gapRange').addEventListener('input', (e) => view.setGap(e.target.value / 100));
+$('#resetViewBtn').addEventListener('click', () => view.resetView());
 
 document.addEventListener('keydown', (e) => {
-  if (document.querySelector('dialog[open]')) return;
+  if (screen !== 'game' || !game || document.querySelector('dialog[open]')) return;
   const v = parseInt(e.key, 10);
-  if (v >= 1 && v <= state.n) setValue(v);
+  if (v >= 1 && v <= game.n) setValue(v);
   else if (e.key === 'Backspace' || e.key === 'Delete' || e.key === '0') setValue(0);
-  else if (e.key === 'h' || e.key === 'H') useHint();
+  else if (e.key === 'm' || e.key === 'M') { setMemoMode(!memoMode); refreshGame(); }
+  else if (e.key === 'h' || e.key === 'H') openHint();
 });
 
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden) saveGame();
-  else if (!state.solved) {
-    // 非表示中の時間はカウントしない
-    const s = storage.get(`sudoku3d:${state.n}`);
-    if (s) state.elapsed = s.elapsed;
-    state.startedAt = Date.now();
-  }
-});
+// ================================================================ 起動
 
-// ---------------------------------------------------------------- 起動
-
-const last = storage.get('sudoku3d:last');
-if (last) state.difficulty = last.difficulty || 'normal';
-startGame(last?.n === 4 ? 4 : 3);
-if (!last) $('#help').showModal();
-resize();
-loop();
+applyTheme();
+renderCoins();
+show('home');
+checkLoginBonus();
 initAds();
 
-// PWA: オフラインで遊べるよう Service Worker を登録
-// (アプリ版はファイルを内蔵しているので不要)
+// PWA: オフラインで遊べるよう Service Worker を登録 (アプリ版はファイルを内蔵しているので不要)
 if (!isNativeApp && 'serviceWorker' in navigator && location.protocol !== 'file:') {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('sw.js').catch(() => { /* 登録できなくてもゲームは動く */ });

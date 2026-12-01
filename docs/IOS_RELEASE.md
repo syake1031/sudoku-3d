@@ -93,7 +93,7 @@ ID をプロジェクトに入れます。
    - バンドル ID: `io.github.syake1031.sudoku3d`（一覧に無ければ「Certificates, Identifiers & Profiles」で登録）
    - SKU: `sudoku3d` など何でもよい
 3. 掲載情報を入力（文面の下書きは `store/listing-ja.md`）
-   - スクリーンショット: `store/screenshots/` の4枚（6.9インチ用 1320×2868）
+   - スクリーンショット: `store/screenshots/` の5枚（6.9インチ用 1320×2868）
    - プライバシーポリシー URL: `https://syake1031.github.io/sudoku-3d/privacy.html`
    - サポート URL: `https://github.com/syake1031/sudoku-3d/issues`
 4. **App のプライバシー**（「栄養ラベル」）を回答 → `store/listing-ja.md` の「App のプライバシー」参照

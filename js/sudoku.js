@@ -134,6 +134,7 @@ export function solve(rules, grid, { limit = 1, rng = null } = {}) {
 // 残すヒントの割合 (これより下には減らさない)。hard は唯一解を保てる限り削る。
 const KEEP_RATIO = { easy: 0.55, normal: 0.4, hard: 0 };
 
+// difficulty: 'easy' | 'normal' | 'hard'、または残すヒントの割合 (0〜1) を数値で
 export function generatePuzzle(n, difficulty = 'normal', seed) {
   const rules = createRules(n);
   const rng = makeRng(seed);
@@ -141,7 +142,8 @@ export function generatePuzzle(n, difficulty = 'normal', seed) {
   const { solution } = solve(rules, empty, { limit: 1, rng });
 
   const puzzle = solution.slice();
-  const minGivens = Math.ceil(rules.cellCount * (KEEP_RATIO[difficulty] ?? 0.4));
+  const keepRatio = typeof difficulty === 'number' ? difficulty : (KEEP_RATIO[difficulty] ?? 0.4);
+  const minGivens = Math.ceil(rules.cellCount * keepRatio);
   let givens = rules.cellCount;
   const order = shuffle([...Array(rules.cellCount).keys()], rng);
   for (const i of order) {
