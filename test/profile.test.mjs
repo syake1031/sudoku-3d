@@ -9,11 +9,12 @@ globalThis.localStorage = {
   removeItem: (k) => mem.delete(k),
 };
 
-const { stageCount, stageKeepRatio, generateStage } = await import('../js/stages.js');
+const { stageCount, stageKeepRatio, generateStage, STAGE_SIZES } = await import('../js/stages.js');
 const { solve } = await import('../js/sudoku.js');
 
 test('stages: deterministic, unique, getting harder', () => {
-  for (const n of [3, 4]) {
+  assert.deepEqual(STAGE_SIZES, [3, 4, 5]);
+  for (const n of STAGE_SIZES) {
     let prev = Infinity;
     for (let i = 0; i < stageCount(n); i++) {
       const a = generateStage(n, i);
@@ -57,4 +58,16 @@ test('profile: coins, stars, unlock, quests, login bonus', async () => {
   assert.equal(profile.claimQuest('stage1'), 10);
   assert.equal(profile.claimQuest('stage1'), 0); // 二重受け取り不可
   assert.equal(profile.coins, before + 10);
+});
+
+test('stages: every stage has exactly one answer (verified by independent DLX solver)', async () => {
+  const { dlxCount, isValidSolution } = await import('./dlx.mjs');
+  for (const n of [3, 4, 5]) {
+    if (!stageCount(n)) continue;
+    for (let i = 0; i < stageCount(n); i++) {
+      const { puzzle, solution } = generateStage(n, i);
+      assert.ok(isValidSolution(n, solution));
+      assert.equal(dlxCount(n, puzzle, 2), 1, `stage ${n}-${i + 1}`);
+    }
+  }
 });

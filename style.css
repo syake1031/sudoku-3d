@@ -289,7 +289,9 @@ button.primary { background: var(--accent); color: var(--accent-text); border-co
   gap: 8px;
 }
 .slice-ctl { display: flex; justify-content: space-between; gap: 8px; }
-.slice-ctl .seg button { flex: none; }
+.slice-ctl .seg { min-width: 0; }
+.slice-ctl .seg button { flex: 1 1 0; min-width: 0; padding: 6px 0; width: 40px; }
+.slice-ctl #layerSeg { flex: 0 1 auto; }
 
 .slice-wrap { display: flex; justify-content: center; }
 .slice {
@@ -345,6 +347,10 @@ button.primary { background: var(--accent); color: var(--accent-text); border-co
 }
 .memo.m3 { grid-template-columns: repeat(3, 1fr); align-items: center; }
 .memo.m4 { grid-template-columns: repeat(2, 1fr); }
+.memo.m5 { grid-template-columns: repeat(3, 1fr); font-size: 10px; padding: 2px; }
+/* 5×5×5 は断面が 5×5 になるので少し小さく */
+.slice.n5 { --cell: 46px; }
+.slice.n5 .c { font-size: 23px; }
 .memo span { display: grid; place-items: center; }
 .slice .c.sel .memo { color: var(--accent-text); }
 
@@ -439,6 +445,13 @@ dialog a, .linklike { color: var(--user); }
 
 @media (max-height: 700px) {
   :root { --cell: 44px; }
+  .slice.n5 { --cell: 34px; }
+  .slice.n5 .c { font-size: 18px; }
+  .memo.m5 { font-size: 8px; padding: 1px; }
+  #stage { min-height: 130px; }
+  #panel { gap: 6px; padding: 8px 10px 10px; }
+  .tool { padding: 5px 0; }
+  .bar { min-height: 50px; padding: 5px 12px; }
   .slice .c { font-size: 22px; }
   .pad button { padding: 7px 0; }
   .hero .logo { width: 84px; height: 84px; }

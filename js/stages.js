@@ -7,10 +7,13 @@ import { generatePuzzle } from './sudoku.js';
 export const STAGE_SETS = {
   3: { count: 15, from: 0.62, to: 0 },
   4: { count: 30, from: 0.6, to: 0 },
+  5: { count: 30, from: 0.55, to: 0.12 },
 };
 
+export const STAGE_SIZES = Object.keys(STAGE_SETS).map(Number);
+
 export function stageCount(n) {
-  return STAGE_SETS[n].count;
+  return STAGE_SETS[n]?.count ?? 0;
 }
 
 // 残すヒントの割合 (後半ほど少ない)
