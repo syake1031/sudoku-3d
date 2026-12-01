@@ -12,6 +12,10 @@ export const STAGE_SETS = {
 
 export const STAGE_SIZES = Object.keys(STAGE_SETS).map(Number);
 
+// 画面に出すサイズ。5×5×5 は表示と難易度の都合でいったん非表示
+// (問題生成とテストは残してあるので、ここに 5 を足せば復活する)
+export const PLAYABLE_SIZES = [3, 4];
+
 export function stageCount(n) {
   return STAGE_SETS[n]?.count ?? 0;
 }
