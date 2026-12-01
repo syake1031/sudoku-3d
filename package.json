@@ -1,9 +1,20 @@
 {
   "name": "sudoku-3d",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "scripts": {
     "start": "python3 -m http.server 8000",
-    "test": "node --test test/*.mjs"
+    "test": "node --test test/*.mjs",
+    "build": "node scripts/build.mjs",
+    "ios": "node scripts/build.mjs && cap sync ios && cap open ios"
+  },
+  "dependencies": {
+    "@capacitor-community/admob": "8.5.1",
+    "@capacitor/core": "8.3.7"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.3.7",
+    "@capacitor/ios": "8.3.7"
   }
 }

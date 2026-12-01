@@ -1,0 +1,11 @@
+{
+  "appId": "io.github.syake1031.sudoku3d",
+  "appName": "立体数独",
+  "webDir": "www",
+  "backgroundColor": "#0f172a",
+  "ios": {
+    "contentInset": "never",
+    "backgroundColor": "#0f172a",
+    "scrollEnabled": false
+  }
+}
