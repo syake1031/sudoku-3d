@@ -97,6 +97,7 @@
         <div class="view-tools">
           <button id="focusBtn" class="chip" aria-pressed="false" title="選んだ断面だけを表示">断面のみ</button>
           <button id="gapBtn" class="chip" title="マスの間隔を切り替え">間隔 <b id="gapLabel">中</b></button>
+          <button id="insideBtn" class="chip" aria-pressed="false" title="立方体の中に入って見回す（ピンチで寄っても入れます）">中に入る</button>
           <button id="resetViewBtn" class="chip" title="見る向きを元に戻す">視点 ⟲</button>
         </div>
       </section>
@@ -140,7 +141,7 @@
     </ul>
     <p>操作</p>
     <ul>
-      <li>ドラッグで回転、ピンチで拡大縮小</li>
+      <li>ドラッグで回転、ピンチで拡大縮小。ぐっと寄ると立方体の中に入り、ぐるっと見回せます（「中に入る」ボタンでもOK）</li>
       <li>立方体のマスをタップ、または下の断面図でマスを選択</li>
       <li>「正面」「側面」は縦に切った断面、「水平」は横に切った断面（上から見た図）。層の番号で何枚目を見るかを切り替え</li>
       <li>「断面のみ」で選んだ層だけ表示して内側のマスも選びやすく</li>

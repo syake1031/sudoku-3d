@@ -1,6 +1,6 @@
 // オフライン対応用 Service Worker
 // ファイルを更新したら VERSION を上げる (古いキャッシュが削除される)
-const VERSION = 'v8';
+const VERSION = 'v9';
 const CACHE = `sudoku3d-${VERSION}`;
 const ASSETS = [
   './',
