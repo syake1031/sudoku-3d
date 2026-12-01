@@ -24,11 +24,20 @@ export const PALETTES = {
   },
 };
 
+// ズームで立方体の中に入る演出
+const BASE_FOV = 40;       // 外から見るときの画角
+const INSIDE_FOV = 80;     // 中に入ったときの画角 (広く見渡せる)
+const INSIDE_DIST = 0.02;  // 中に入ったときの、中心からカメラまでの距離
+
 export class CubeView {
-  constructor(canvas, { onPick, onRotate }) {
+  constructor(canvas, { onPick, onRotate, onInsideChange }) {
     this.canvas = canvas;
     this.onPick = onPick;
     this.onRotate = onRotate;
+    this.onInsideChange = onInsideChange;
+    this.inside = false;
+    this.anim = null;
+    this.hidingNear = false;
     this.palette = PALETTES.dark;
     this.gap = 0.35;
     this.world = null;
@@ -38,7 +47,7 @@ export class CubeView {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(40, 1, 0.1, 100);
+    this.camera = new THREE.PerspectiveCamera(BASE_FOV, 1, 0.01, 100);
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.enableDamping = true;
     this.controls.enablePan = false;
@@ -47,7 +56,11 @@ export class CubeView {
     let dragging = false;
     this.controls.addEventListener('start', () => { dragging = true; });
     this.controls.addEventListener('end', () => { dragging = false; });
-    this.controls.addEventListener('change', () => { if (dragging) this.onRotate?.(); });
+    this.controls.addEventListener('change', () => {
+      // ズーム (ホイール・ピンチ) はイベントの中でカメラが動くので、ここで再描画を予約する
+      this.needsRender = true;
+      if (dragging) this.onRotate?.();
+    });
 
     this.scene.add(new THREE.AmbientLight(0xffffff, 1.6));
     const sun = new THREE.DirectionalLight(0xffffff, 1.6);
@@ -61,10 +74,12 @@ export class CubeView {
 
     this._setupPointer();
     new ResizeObserver(() => this.resize()).observe(canvas.parentElement);
-    const loop = () => {
+    const loop = (now) => {
       if (this.active) {
+        if (this.anim) this._stepAnim(now);
         if (this.controls.update()) this.needsRender = true;
         if (this.needsRender) {
+          this._updateImmersion();
           this.renderer.render(this.scene, this.camera);
           this.needsRender = false;
         }
@@ -215,29 +230,85 @@ export class CubeView {
 
   fitDistance() {
     const span = (this.rules.n - 1) * this.spacing() + 1;
-    const fov = THREE.MathUtils.degToRad(this.camera.fov);
+    const fov = THREE.MathUtils.degToRad(BASE_FOV);
     const fitH = span * 1.6 / (2 * Math.tan(fov / 2));
     const fitW = fitH / Math.min(1, this.camera.aspect);
     return Math.max(fitH, fitW);
   }
 
-  // 向きはそのままで、立方体全体が収まる距離に合わせる
+  // 向きはそのままで、立方体全体が収まる距離に合わせる (中にいるときは中のまま)
   fit() {
     const d = this.fitDistance();
-    this.camera.position.setLength(d);
-    this.controls.minDistance = d * 0.4;
-    this.controls.maxDistance = d * 2.5;
+    if (!this.inside) this.camera.position.setLength(d);
+    this._setLimits(d);
     this.needsRender = true;
   }
 
   resetView() {
+    this.anim = null;
     const d = this.fitDistance();
     this.camera.position.set(0.75, 0.6, 1.25).normalize().multiplyScalar(d);
     this.controls.target.set(0, 0, 0);
-    this.controls.minDistance = d * 0.4;
-    this.controls.maxDistance = d * 2.5;
+    this._setLimits(d);
     this.controls.update();
     this.needsRender = true;
+  }
+
+  // ピンチで中心のすぐ近く (= 立方体の中) まで寄れるようにする
+  _setLimits(fit) {
+    this.controls.minDistance = INSIDE_DIST;
+    this.controls.maxDistance = fit * 2.5;
+  }
+
+  // 「中に入る / 外に出る」をなめらかに切り替える
+  setInside(on) {
+    const from = this.camera.position.length();
+    const to = on ? INSIDE_DIST : this.fitDistance();
+    this.anim = { from, to, start: performance.now(), dur: 500 };
+    this.needsRender = true;
+  }
+
+  _stepAnim(now) {
+    const { from, to, start, dur } = this.anim;
+    const t = Math.min(1, (now - start) / dur);
+    const e = t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2; // ease-in-out
+    // 距離は対数で補間すると、近づくほどゆっくりになって自然
+    const d = Math.exp(Math.log(from) + (Math.log(to) - Math.log(from)) * e);
+    this.camera.position.setLength(d);
+    if (t >= 1) this.anim = null;
+    this.needsRender = true;
+  }
+
+  // 近づくほど画角を広げ、カメラのすぐそばのマスは隠す
+  _updateImmersion() {
+    if (!this.world) return;
+    const d = this.camera.position.distanceTo(this.controls.target);
+    const fit = this.fitDistance();
+    const t = Math.min(1, Math.max(0, 1 - d / (fit * 0.55)));
+    const s = t * t * (3 - 2 * t);
+    const fov = BASE_FOV + (INSIDE_FOV - BASE_FOV) * s;
+    if (Math.abs(fov - this.camera.fov) > 0.05) {
+      this.camera.fov = fov;
+      this.camera.updateProjectionMatrix();
+    }
+    this.controls.rotateSpeed = 0.9 - 0.45 * s; // 中では少しゆっくり見回す
+
+    const inside = d < fit * 0.3;
+    if (inside !== this.inside) {
+      this.inside = inside;
+      this.onInsideChange?.(inside);
+    }
+
+    // カメラが入り込んだマスは視界をふさぐので隠す
+    const near = 0.55 * this.spacing();
+    if (d < fit * 0.6) {
+      const cam = this.camera.position;
+      for (const c of this.world.cells) c.group.visible = c.group.position.distanceTo(cam) > near;
+      this.hidingNear = true;
+    } else if (this.hidingNear) {
+      for (const c of this.world.cells) c.group.visible = true;
+      this.hidingNear = false;
+    }
   }
 
   // view: { grid, puzzle, selected, axis, layer, focus, conflicts, peers }
@@ -308,7 +379,7 @@ export class CubeView {
     this.raycaster.setFromCamera(ndc, this.camera);
     const a = AXES.indexOf(this.view.axis);
     const targets = this.world.cells
-      .filter((c) => c.mesh.visible && (!this.view.focus || this.rules.coord(c.mesh.userData.cell)[a] === this.view.layer))
+      .filter((c) => c.group.visible && c.mesh.visible && (!this.view.focus || this.rules.coord(c.mesh.userData.cell)[a] === this.view.layer))
       .map((c) => c.mesh);
     const hit = this.raycaster.intersectObjects(targets, false)[0];
     if (hit) this.onPick(hit.object.userData.cell);

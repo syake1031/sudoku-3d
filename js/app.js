@@ -250,7 +250,14 @@ $$('#stageSizeSeg button').forEach((b) => b.addEventListener('click', () => {
 
 // ================================================================ ゲーム
 
-const view = new CubeView($('#view'), { onPick: (i) => select(i), onRotate: () => tutorialEvent('rotate') });
+const view = new CubeView($('#view'), {
+  onPick: (i) => select(i),
+  onRotate: () => tutorialEvent('rotate'),
+  onInsideChange: (inside) => {
+    $('#insideBtn').textContent = inside ? '外に出る' : '中に入る';
+    $('#insideBtn').setAttribute('aria-pressed', inside);
+  },
+});
 let game = null;
 let focus = false;
 let memoMode = false;
@@ -716,6 +723,7 @@ $('#gapBtn').addEventListener('click', () => {
   view.fit();
 });
 $('#resetViewBtn').addEventListener('click', () => view.resetView());
+$('#insideBtn').addEventListener('click', () => view.setInside(!view.inside));
 
 document.addEventListener('keydown', (e) => {
   if (screen !== 'game' || !game || document.querySelector('dialog[open]')) return;

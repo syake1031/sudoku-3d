@@ -519,3 +519,6 @@ dialog a, .linklike { color: var(--user); }
 }
 .view-tools .chip { font-size: 12px; padding: 5px 10px; }
 .view-tools .chip b { font-weight: 700; }
+
+/* 中に入ったときも読めるよう、タイマーと進み具合に下地を付ける */
+.hud span { background: var(--chip-bg); padding: 2px 9px; border-radius: 999px; }
