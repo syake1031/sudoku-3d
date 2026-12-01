@@ -310,7 +310,10 @@ button.primary { background: var(--accent); color: var(--accent-text); border-co
 #axisSeg .ax-x:not(.on) .pl { fill: var(--ax-x); opacity: 0.8; }
 #axisSeg .ax-y:not(.on) .pl { fill: var(--ax-y); opacity: 0.8; }
 
-.slice-wrap { display: flex; justify-content: center; }
+/* 断面図 (左) と 数字パッド・道具 (右) を横に並べる */
+.play { display: flex; gap: 10px; align-items: stretch; }
+.slice-wrap { flex: none; display: flex; align-items: center; justify-content: center; }
+.controls { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
 .slice {
   display: grid;
   border: 3px solid var(--slice-color, var(--ax-z));
@@ -319,12 +322,15 @@ button.primary { background: var(--accent); color: var(--accent-text); border-co
   background: var(--grid-line);
   gap: 1px;
 }
+.slice.n3 { --cell: min(56px, calc((100vw - 48px) * 0.17)); }
+.slice.n4 { --cell: min(48px, calc((100vw - 48px) * 0.13)); }
+.slice.n5 { --cell: min(40px, calc((100vw - 48px) * 0.104)); }
 .slice .c {
   width: var(--cell);
   height: var(--cell);
   display: grid;
   place-items: center;
-  font-size: 26px;
+  font-size: calc(var(--cell) * 0.52);
   font-weight: 700;
   background: var(--cell-bg);
   color: var(--user);
@@ -365,28 +371,33 @@ button.primary { background: var(--accent); color: var(--accent-text); border-co
 .memo.m3 { grid-template-columns: repeat(3, 1fr); align-items: center; }
 .memo.m4 { grid-template-columns: repeat(2, 1fr); }
 .memo.m5 { grid-template-columns: repeat(3, 1fr); font-size: 10px; padding: 2px; }
-/* 5×5×5 は断面が 5×5 になるので少し小さく */
-.slice.n5 { --cell: 46px; }
-.slice.n5 .c { font-size: 23px; }
 .memo span { display: grid; place-items: center; }
 .slice .c.sel .memo { color: var(--accent-text); }
 
-.tools { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.tools { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .tool {
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  font-size: 14px;
-  padding: 7px 0;
+  gap: 1px;
+  font-size: 11px;
+  padding: 4px 0;
+  line-height: 1.2;
 }
-.tool .ti { font-size: 16px; }
-.tool .memo-state { font-size: 11px; color: var(--muted); }
+.tool .ti { font-size: 17px; line-height: 1; }
+.tool .memo-state { font-size: 9px; color: var(--muted); margin-left: 2px; }
 #memoBtn[aria-pressed="true"] { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
 #memoBtn[aria-pressed="true"] .memo-state { color: var(--accent-text); }
 
-.pad { display: grid; gap: 8px; grid-template-columns: repeat(var(--cols, 4), 1fr); }
-.pad button { font-size: 24px; font-weight: 700; padding: 10px 0; }
+.pad {
+  flex: 1;
+  display: grid;
+  gap: 6px;
+  grid-template-columns: repeat(var(--cols, 2), 1fr);
+  grid-auto-rows: 1fr;
+}
+.pad button { font-size: 24px; font-weight: 700; padding: 0; min-height: 40px; border-radius: 12px; }
 .pad.memo-mode button { color: var(--muted); font-size: 18px; border-style: dashed; }
 .pad button.done { opacity: 0.35; }
 
@@ -462,15 +473,11 @@ dialog a, .linklike { color: var(--user); }
 
 @media (max-height: 700px) {
   :root { --cell: 44px; }
-  .slice.n5 { --cell: 34px; }
-  .slice.n5 .c { font-size: 18px; }
   .memo.m5 { font-size: 8px; padding: 1px; }
   #stage { min-height: 130px; }
   #panel { gap: 6px; padding: 8px 10px 10px; }
   .tool { padding: 5px 0; }
   .bar { min-height: 50px; padding: 5px 12px; }
-  .slice .c { font-size: 22px; }
-  .pad button { padding: 7px 0; }
   .hero .logo { width: 84px; height: 84px; }
 }
 
@@ -499,3 +506,16 @@ dialog a, .linklike { color: var(--user); }
   50% { box-shadow: 0 0 0 6px rgba(250, 204, 21, 0); }
 }
 #view.coach-target { animation: none; }
+
+/* 3D 表示の右下の操作ボタン */
+.view-tools {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+.view-tools .chip { font-size: 12px; padding: 5px 10px; }
+.view-tools .chip b { font-weight: 700; }

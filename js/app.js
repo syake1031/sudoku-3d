@@ -554,7 +554,8 @@ function buildLayerButtons() {
 function buildPad() {
   const pad = $('#pad');
   pad.innerHTML = '';
-  pad.style.setProperty('--cols', game.n);
+  // 数字パッドの列数: 3 → 3列, 4 → 2列 (2×2), 5 → 3列
+  pad.style.setProperty('--cols', game.n === 4 ? 2 : 3);
   for (let v = 1; v <= game.n; v++) {
     const b = document.createElement('button');
     b.textContent = v;
@@ -705,7 +706,15 @@ $('#coachSkip').addEventListener('click', () => {
   show('home');
   checkLoginBonus();
 });
-$('#gapRange').addEventListener('input', (e) => view.setGap(e.target.value / 100));
+// マスの間隔: タップで 狭 → 中 → 広 を切り替え
+const GAPS = [{ v: 0.12, label: '狭' }, { v: 0.35, label: '中' }, { v: 0.7, label: '広' }];
+let gapIndex = 1;
+$('#gapBtn').addEventListener('click', () => {
+  gapIndex = (gapIndex + 1) % GAPS.length;
+  $('#gapLabel').textContent = GAPS[gapIndex].label;
+  view.setGap(GAPS[gapIndex].v);
+  view.fit();
+});
 $('#resetViewBtn').addEventListener('click', () => view.resetView());
 
 document.addEventListener('keydown', (e) => {
