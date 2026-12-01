@@ -106,13 +106,14 @@ export async function maybeShowInterstitial() {
   }
 }
 
-// ヒント用。true を返したらヒントを与えてよい
-//   - ブラウザ版: 常に true (広告なし)
-//   - アプリ: 動画広告を最後まで見たら true、途中で閉じたら false
-//   - 広告が用意できなかったときは利用者が損しないよう true
-export function hintNeedsAd() {
+// 動画広告でヒントをもらえるか (アプリ版で広告の準備ができているときだけ)
+export function adsAvailable() {
   return ready;
 }
+
+// ヒント用。true を返したらヒントを与えてよい
+//   - 動画広告を最後まで見たら true、途中で閉じたら false
+//   - 広告が用意できなかったときは利用者が損しないよう true
 
 export async function watchAdForHint() {
   if (!ready) return true;
