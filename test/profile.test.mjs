@@ -71,3 +71,22 @@ test('stages: every stage has exactly one answer (verified by independent DLX so
     }
   }
 });
+
+test('profile: tutorial reward is paid only once, skip pays nothing', async () => {
+  mem.clear();
+  const { profile, WELCOME_COINS } = await import('../js/profile.js?tut' + Date.now());
+  assert.equal(profile.tutorialDone, false);
+  assert.equal(profile.finishTutorial({ cleared: false }), 0); // スキップ
+  assert.equal(profile.tutorialDone, true);
+  assert.equal(profile.finishTutorial({ cleared: true, reward: 20 }), 20); // やり直してクリア
+  assert.equal(profile.finishTutorial({ cleared: true, reward: 20 }), 0); // 2回目はなし
+  assert.equal(profile.coins, WELCOME_COINS + 20);
+});
+
+test('profile: players from before the tutorial existed are not sent to it', async () => {
+  mem.clear();
+  mem.set('sudoku3d:profile', JSON.stringify({ coins: 99, stats: { clears: 3, hints: 0 } }));
+  const { profile } = await import('../js/profile.js?old' + Date.now());
+  assert.equal(profile.tutorialDone, true);
+  assert.equal(profile.coins, 99);
+});

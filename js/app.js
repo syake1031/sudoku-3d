@@ -2,6 +2,7 @@ import { generatePuzzle, createRules, findConflicts, isSolved } from './sudoku.j
 import { stageCount, stageLabel, generateStage, PLAYABLE_SIZES } from './stages.js';
 import { profile, onChange, storage, HINT_COST, LOGIN_REWARDS } from './profile.js';
 import { CubeView, AXES } from './scene.js';
+import { tutorialPuzzle, tutorialSteps, TUTORIAL_REWARD } from './tutorial.js';
 import { initAds, isNativeApp, adsAvailable, maybeShowInterstitial, watchAdForHint } from './ads.js';
 
 const $ = (s) => document.querySelector(s);
@@ -172,7 +173,7 @@ $('#loginBonus').addEventListener('close', () => {
 
 // ---- フリープレイ ----
 
-let freeN = 3;
+let freeN = PLAYABLE_SIZES[0];
 let freeDiff = 'normal';
 $$('#freeSizeSeg button').forEach((b) => b.addEventListener('click', () => {
   freeN = +b.dataset.n;
@@ -200,10 +201,14 @@ $('#settingsHelpBtn').addEventListener('click', () => {
   $('#settings').close();
   $('#help').showModal();
 });
+$('#settingsTutorialBtn').addEventListener('click', () => {
+  $('#settings').close();
+  startTutorial();
+});
 
 // ================================================================ ステージ選択
 
-let stagesN = 3;
+let stagesN = PLAYABLE_SIZES[0];
 
 function renderStages() {
   $$('#stageSizeSeg button').forEach((b) => b.classList.toggle('on', +b.dataset.n === stagesN));
@@ -245,7 +250,7 @@ $$('#stageSizeSeg button').forEach((b) => b.addEventListener('click', () => {
 
 // ================================================================ ゲーム
 
-const view = new CubeView($('#view'), { onPick: (i) => select(i) });
+const view = new CubeView($('#view'), { onPick: (i) => select(i), onRotate: () => tutorialEvent('rotate') });
 let game = null;
 let focus = false;
 let memoMode = false;
@@ -292,8 +297,13 @@ function setGame(g) {
 
   $('#gameTitle').textContent = game.mode === 'stage'
     ? `ステージ ${stageLabel(game.n, game.stage)}`
-    : `フリー ${game.n}×${game.n}×${game.n}・${DIFF_LABEL[game.difficulty]}`;
+    : game.mode === 'tutorial'
+      ? 'チュートリアル'
+      : `フリー ${game.n}×${game.n}×${game.n}・${DIFF_LABEL[game.difficulty]}`;
   $('#newBtn').hidden = game.mode !== 'free';
+  $('#game [data-back]').hidden = game.mode === 'tutorial';
+  // 5×5×5 はマスが多いので、最初から「断面のみ」で表示
+  setFocus(game.n >= 5);
   buildLayerButtons();
   buildPad();
   view.build(game.rules);
@@ -304,7 +314,7 @@ function setGame(g) {
 }
 
 function saveGame() {
-  if (!game) return;
+  if (!game || game.mode === 'tutorial') return;
   const { rules, running, startedAt, ...rest } = game;
   storage.set(CURRENT_KEY, { ...rest, elapsed: currentElapsed() });
 }
@@ -359,6 +369,7 @@ function setValue(v) {
       game.memos[i] = 0;
       // 同じ列・ブロックのメモから、この数字を自動で消す
       for (const p of game.rules.peers[i]) game.memos[p] &= ~(1 << v);
+      if (game.grid[i] === game.solution[i]) tutorialEvent(`correct:${i}`);
     }
     checkSolved();
   }
@@ -376,6 +387,7 @@ function setAxis(axis) {
   game.axis = axis;
   if (game.selected >= 0) game.layer = game.rules.coord(game.selected)[AXES.indexOf(axis)];
   refreshGame();
+  tutorialEvent(`axis:${axis}`);
 }
 
 function setLayer(layer) {
@@ -386,6 +398,7 @@ function setLayer(layer) {
     game.selected = game.rules.idx(...c);
   }
   refreshGame();
+  tutorialEvent(`layer:${layer}`);
 }
 
 function setMemoMode(on) {
@@ -404,6 +417,13 @@ function checkSolved() {
   game.elapsed = currentElapsed();
   game.running = false;
   game.solved = true;
+  if (game.mode === 'tutorial') {
+    const got = profile.finishTutorial({ cleared: true, reward: TUTORIAL_REWARD });
+    endCoach();
+    lastResult = { tutorialCoins: got };
+    setTimeout(showWin, 400);
+    return;
+  }
   const unclaimedBefore = profile.unclaimedQuestCount();
   lastResult = profile.recordClear({ mode: game.mode, n: game.n, stage: game.stage, hints: game.hints });
   lastResult.newQuest = profile.unclaimedQuestCount() > unclaimedBefore;
@@ -412,6 +432,17 @@ function checkSolved() {
 
 function showWin() {
   const r = lastResult || {};
+  if (game.mode === 'tutorial') {
+    $('#winTitle').textContent = '🎓 チュートリアル完了！';
+    $('#winStars').innerHTML = '';
+    $('#winText').textContent = 'これで準備OK！ 次は 4×4×4 のステージに挑戦しよう。4×4×4 では、断面の 2×2 ブロックにも 1〜4 が1つずつ入ります。';
+    $('#winReward').textContent = r.tutorialCoins ? `チュートリアル報酬 +${r.tutorialCoins} コイン` : '';
+    $('#winBackBtn').textContent = 'ホーム';
+    $('#winNextBtn').textContent = 'ステージへ ›';
+    $('#winNextBtn').value = 'next';
+    $('#win').showModal();
+    return;
+  }
   const stage = game.mode === 'stage';
   $('#winTitle').textContent = stage ? `🎉 ステージ ${stageLabel(game.n, game.stage)} クリア！` : '🎉 クリア！';
   $('#winStars').innerHTML = stage
@@ -433,6 +464,12 @@ function showWin() {
 
 $('#win').addEventListener('close', async () => {
   const action = $('#win').returnValue;
+  if (game.mode === 'tutorial') {
+    if (action === 'next') stagesN = PLAYABLE_SIZES[0];
+    show(action === 'next' ? 'stages' : 'home');
+    checkLoginBonus();
+    return;
+  }
   await maybeShowInterstitial();
   if (action === 'next') {
     if (game.mode === 'stage') startStage(game.n, game.stage + 1);
@@ -456,6 +493,7 @@ function hintTarget() {
 function openHint() {
   if (!game || game.solved) return;
   if (hintTarget() < 0) { toast('ヒントを使えるマスがありません'); return; }
+  if (game.mode === 'tutorial') { giveHint(hintTarget()); return; } // チュートリアル中は無料
   const enough = profile.coins >= HINT_COST;
   $('#hintCoinsBtn').disabled = !enough;
   $('#hintCoinsBtn').textContent = enough
@@ -595,10 +633,77 @@ $('#memoBtn').addEventListener('click', () => { setMemoMode(!memoMode); refreshG
 $('#hintBtn').addEventListener('click', openHint);
 $('#newBtn').addEventListener('click', () => startFree(game.n, game.difficulty));
 $('#helpBtn').addEventListener('click', () => $('#help').showModal());
-$('#focusBtn').addEventListener('click', (e) => {
-  focus = !focus;
-  e.currentTarget.setAttribute('aria-pressed', focus);
+function setFocus(on) {
+  focus = on;
+  $('#focusBtn').setAttribute('aria-pressed', on);
+}
+$('#focusBtn').addEventListener('click', () => {
+  setFocus(!focus);
   refreshGame();
+});
+
+// ================================================================ チュートリアル
+
+let tut = null; // { steps, index, first }
+
+function startTutorial() {
+  const t = tutorialPuzzle();
+  storage.set('sudoku3d:seenHelp', true);
+  setGame(newGameState({ mode: 'tutorial', n: 3, puzzle: t.puzzle, solution: t.solution, grid: t.puzzle.slice(), selected: t.first }));
+  tut = { steps: tutorialSteps(t.first), index: -1, first: t.first };
+  show('game');
+  nextCoachStep();
+}
+
+function clearCoachTarget() {
+  $$('.coach-target').forEach((el) => el.classList.remove('coach-target'));
+}
+
+function nextCoachStep() {
+  if (!tut) return;
+  tut.index++;
+  clearCoachTarget();
+  const step = tut.steps[tut.index];
+  if (!step) { endCoach(); return; }
+  if (step.setup === 'first') {
+    game.axis = 'z';
+    select(tut.first);
+  }
+  $('#coachStep').textContent = `${tut.index + 1} / ${tut.steps.length}`;
+  $('#coachText').textContent = step.text;
+  $('#coachNext').hidden = !!step.wait;
+  $('#coach').hidden = false;
+  if (step.target) document.querySelector(step.target)?.classList.add('coach-target');
+}
+
+// ゲーム側の出来事。今の手順が待っているものなら次へ進む
+function tutorialEvent(name) {
+  if (!tut || game?.mode !== 'tutorial') return;
+  const step = tut.steps[tut.index];
+  // 回転などは連続で届くので、1つの手順につき1回だけ進める
+  if (step?.wait === name && !tut.advancing) {
+    tut.advancing = true;
+    setTimeout(() => {
+      if (!tut) return;
+      tut.advancing = false;
+      nextCoachStep();
+    }, 350);
+  }
+}
+
+function endCoach() {
+  tut = null;
+  clearCoachTarget();
+  $('#coach').hidden = true;
+}
+
+$('#coachNext').addEventListener('click', nextCoachStep);
+$('#coachSkip').addEventListener('click', () => {
+  endCoach();
+  profile.finishTutorial({ cleared: false });
+  game = null;
+  show('home');
+  checkLoginBonus();
 });
 $('#gapRange').addEventListener('input', (e) => view.setGap(e.target.value / 100));
 $('#resetViewBtn').addEventListener('click', () => view.resetView());
@@ -620,10 +725,18 @@ $$('[data-n], [data-size]').forEach((el) => {
   if (n && !PLAYABLE_SIZES.includes(n)) el.hidden = true;
 });
 
+// サイズ選択の初期値を、遊べる最初のサイズにそろえる
+$$('#stageSizeSeg button, #freeSizeSeg button').forEach((b) => b.classList.toggle('on', +b.dataset.n === PLAYABLE_SIZES[0]));
+
 applyTheme();
 renderCoins();
-show('home');
-checkLoginBonus();
+if (profile.tutorialDone) {
+  show('home');
+  checkLoginBonus();
+} else {
+  // 初回起動: まず 3×3×3 のチュートリアル。ログインボーナスは終わってから
+  startTutorial();
+}
 initAds();
 
 // PWA: オフラインで遊べるよう Service Worker を登録 (アプリ版はファイルを内蔵しているので不要)

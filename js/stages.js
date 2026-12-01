@@ -7,14 +7,15 @@ import { generatePuzzle } from './sudoku.js';
 export const STAGE_SETS = {
   3: { count: 15, from: 0.62, to: 0 },
   4: { count: 30, from: 0.6, to: 0 },
-  5: { count: 30, from: 0.55, to: 0.12 },
+  5: { count: 30, from: 0.55, to: 0.2 },
 };
 
 export const STAGE_SIZES = Object.keys(STAGE_SETS).map(Number);
 
-// 画面に出すサイズ。5×5×5 は表示と難易度の都合でいったん非表示
-// (問題生成とテストは残してあるので、ここに 5 を足せば復活する)
-export const PLAYABLE_SIZES = [3, 4];
+// ステージ・フリープレイに出すサイズ。
+// 3×3×3 は完成形が 24 通りしかなく、すぐに同じ形の繰り返しになるので
+// 初回のチュートリアル (js/tutorial.js) だけで使う。
+export const PLAYABLE_SIZES = [4, 5];
 
 export function stageCount(n) {
   return STAGE_SETS[n]?.count ?? 0;

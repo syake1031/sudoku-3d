@@ -82,6 +82,14 @@
 
       <section id="stage">
         <canvas id="view"></canvas>
+        <div id="coach" class="coach" hidden role="status" aria-live="polite">
+          <div class="coach-head"><span class="coach-badge">チュートリアル</span><span id="coachStep"></span></div>
+          <p id="coachText"></p>
+          <div class="coach-actions">
+            <button type="button" id="coachSkip" class="linklike">スキップ</button>
+            <button type="button" id="coachNext" class="primary">次へ ›</button>
+          </div>
+        </div>
         <div class="hud">
           <span id="timer">0:00</span>
           <span id="progress">0 / 27</span>
@@ -203,6 +211,7 @@
     </div>
     <p class="small links">
       <button type="button" class="linklike" id="settingsHelpBtn">遊び方</button>
+      <button type="button" class="linklike" id="settingsTutorialBtn">チュートリアルをもう一度</button>
       <a href="https://syake1031.github.io/sudoku-3d/privacy.html" target="_blank" rel="noopener">プライバシーポリシー</a>
       <button type="button" id="adPrivacyBtn" class="linklike" hidden>広告のプライバシー設定</button>
     </p>
