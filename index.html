@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#0f172a">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>立体数独 3D</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="app">
+    <header class="bar">
+      <div class="seg" id="sizeSeg" role="tablist" aria-label="サイズ">
+        <button data-n="3" class="on">3×3×3</button>
+        <button data-n="4">4×4×4</button>
+      </div>
+      <select id="difficulty" aria-label="難易度">
+        <option value="easy">かんたん</option>
+        <option value="normal" selected>ふつう</option>
+        <option value="hard">むずかしい</option>
+      </select>
+      <button id="newBtn" class="icon" title="新しい問題" aria-label="新しい問題">↻</button>
+      <button id="helpBtn" class="icon" title="遊び方" aria-label="遊び方">?</button>
+    </header>
+
+    <section id="stage">
+      <canvas id="view"></canvas>
+      <div class="hud">
+        <span id="timer">0:00</span>
+        <span id="progress">0 / 27</span>
+      </div>
+      <div class="stage-tools">
+        <button id="focusBtn" class="chip" aria-pressed="false">断面のみ</button>
+        <label class="chip gap">間隔<input id="gapRange" type="range" min="0" max="100" value="35"></label>
+        <button id="resetViewBtn" class="chip">視点</button>
+      </div>
+    </section>
+
+    <section id="panel">
+      <div class="slice-ctl">
+        <div class="seg small" id="axisSeg" aria-label="断面の軸">
+          <button data-axis="x" class="ax-x">X</button>
+          <button data-axis="y" class="ax-y">Y</button>
+          <button data-axis="z" class="ax-z on">Z</button>
+        </div>
+        <div class="seg small" id="layerSeg" aria-label="層"></div>
+      </div>
+      <div class="slice-wrap">
+        <div id="slice" class="slice"></div>
+      </div>
+      <div id="pad" class="pad"></div>
+    </section>
+  </div>
+
+  <dialog id="help">
+    <h2>遊び方</h2>
+    <p>立方体のすべてのマスに <b>1〜N</b> を入れます。</p>
+    <ul>
+      <li><b>X・Y・Z</b> どの方向にまっすぐ並んだ N マスにも、1〜N が1つずつ入ります。</li>
+      <li><b>4×4×4</b> では、どの断面（4×4）でも太線で区切られた 2×2 ブロックに 1〜4 が1つずつ入ります。</li>
+    </ul>
+    <p>操作</p>
+    <ul>
+      <li>ドラッグで回転、ピンチで拡大縮小</li>
+      <li>立方体のマスをタップ、または下の断面図でマスを選択</li>
+      <li>X / Y / Z と層の番号で断面を切り替え</li>
+      <li>「断面のみ」で選んだ層だけ表示して内側のマスも選びやすく</li>
+      <li>重複している数字は赤く表示されます</li>
+    </ul>
+    <form method="dialog"><button class="primary">閉じる</button></form>
+  </dialog>
+
+  <dialog id="win">
+    <h2>🎉 クリア！</h2>
+    <p id="winText"></p>
+    <form method="dialog" class="row">
+      <button value="close">盤面を見る</button>
+      <button value="new" class="primary">次の問題</button>
+    </form>
+  </dialog>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
