@@ -38,7 +38,7 @@ function fresh() {
     coins: WELCOME_COINS,
     login: { last: null, streak: 0 },
     quests: { date: null, progress: {}, claimed: {} },
-    stages: { 3: [], 4: [] }, // stages[n][i] = ベストの星 (0 = 未クリア)
+    stages: { 3: [], 4: [], 5: [] }, // stages[n][i] = ベストの星 (0 = 未クリア)
     settings: { theme: 'auto' },
     stats: { clears: 0, hints: 0 },
   };
@@ -49,7 +49,7 @@ const listeners = new Set();
 
 function load() {
   const d = { ...fresh(), ...(storage.get(KEY) || {}) };
-  d.stages = { 3: [], 4: [], ...d.stages };
+  d.stages = { 3: [], 4: [], 5: [], ...d.stages };
   d.settings = { theme: 'auto', ...d.settings };
   return d;
 }

@@ -1,5 +1,5 @@
 import { generatePuzzle, createRules, findConflicts, isSolved } from './sudoku.js';
-import { stageCount, stageLabel, generateStage } from './stages.js';
+import { stageCount, stageLabel, generateStage, STAGE_SIZES } from './stages.js';
 import { profile, onChange, storage, HINT_COST, LOGIN_REWARDS } from './profile.js';
 import { CubeView, AXES } from './scene.js';
 import { initAds, isNativeApp, adsAvailable, maybeShowInterstitial, watchAdForHint } from './ads.js';
@@ -99,8 +99,8 @@ function renderHome() {
       ? `ステージ ${stageLabel(cur.n, cur.stage)}`
       : `フリー ${cur.n}×${cur.n}×${cur.n} ${DIFF_LABEL[cur.difficulty] || ''}`;
   }
-  const total = stageCount(3) + stageCount(4);
-  const cleared = profile.clearedCount(3) + profile.clearedCount(4);
+  const total = STAGE_SIZES.reduce((a, n) => a + stageCount(n), 0);
+  const cleared = STAGE_SIZES.reduce((a, n) => a + profile.clearedCount(n), 0);
   $('#stagesInfo').textContent = `クリア ${cleared} / ${total}`;
 
   const list = $('#questList');
@@ -538,6 +538,7 @@ function refreshGame() {
 
   const el = $('#slice');
   el.style.gridTemplateColumns = `repeat(${n}, auto)`;
+  el.className = `slice n${n}`;
   el.style.setProperty('--slice-color', `var(--ax-${game.axis})`);
   el.innerHTML = '';
   const b = rules.boxSize;
